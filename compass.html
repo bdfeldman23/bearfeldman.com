@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Build Your Compass</title>
+<meta name="claude:search" content="A guided worksheet for building your own personal compass, from the field guide The Bear Essentials. Readers write three short bearings for each of seven directions, beside the author's own examples, then print it, save it as a PDF, or email it to the author. Styled with pen-and-ink compass art on cream paper.">
+<meta name="description" content="Build your own compass — seven bearings from The Bear Essentials by Ben Feldman.">
+<link rel="icon" href="assets/favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta property="og:title" content="Build Your Compass — The Bear Essentials"><meta property="og:description" content="A field guide to finding your way, by Ben Feldman. Every bear needs a compass.">
+<meta property="og:image" content="https://bearfeldman.com/assets/og.jpg"><meta property="og:url" content="https://bearfeldman.com/compass.html"><meta property="og:type" content="website"><meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<nav class="nav"><div class="wrap">
+  <a class="brand" href="index.html"><img class="art" src="assets/rose.webp" alt=""><span>Bear Feldman</span></a>
+  <div class="links"><a href="index.html#book">The Book</a><a href="index.html#about">About Bear</a><a href="compass.html" aria-current="page">Build Your Compass</a><a href="index.html#write">Write to Me</a></div>
+</div></nav>
+
+<style>
+.top{padding:clamp(36px,6vw,72px) max(5vw,18px) 24px;text-align:center}
+.top .wrap{max-width:720px}
+.top img{width:clamp(240px,40vw,360px);margin:0 auto 26px}
+.top h1{font-size:clamp(42px,6vw,64px);margin-bottom:18px}
+.top p{font-size:19px}
+.top .meta{color:var(--soft);font-size:16px;font-style:italic}
+.prog{display:flex;justify-content:center;gap:6px;margin:22px 0 4px;flex-wrap:wrap}
+.prog i{width:34px;height:3px;background:var(--rule);transition:background .3s}
+.prog i.on{background:var(--ink)}
+</style>
+<header class="top"><div class="wrap">
+  <img class="art ink" id="rose" src="assets/wheel.jpg" width="820" height="834" alt="The Bear Essentials compass: seven bearings — Purpose, Integrity, Vitality, Connection, Contribution, Resilience, Joy — grouped as The Self, Relationships, and Life Conditions">
+  <h1>Build your compass</h1>
+  <p>Seven directions. Three bearings for each — short, like a trail sign. Mine are beside each one. Steal them, change them, or write your own.</p>
+  <p>Write down what holds up when tested against regret, and what you want to return to when you've drifted.</p>
+  <p class="meta">It doesn't have to be long, finished, or right. It just has to be yours.</p>
+  <div class="prog" id="prog" aria-hidden="true"></div>
+  <p class="meta" id="count">0 of 7 bearings</p>
+</div></header>
+
+<style>
+.list{max-width:980px;margin:0 auto;padding:12px max(5vw,18px) 40px}
+.bear{padding:40px 0;border-top:1px solid var(--rule);display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:clamp(20px,4vw,48px);align-items:center}
+.bear figure{margin:0}
+.bear figcaption{font:italic 16px "Cormorant Garamond",serif;color:var(--soft);text-align:center;margin-top:6px}
+.bear header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.bear h2{font-size:clamp(30px,4vw,40px)}
+.bear .dom{color:var(--soft);font:italic 500 20px "Cormorant Garamond",serif}
+.bear blockquote{margin:0 0 18px;font:italic 400 20px/1.4 "Cormorant Garamond",serif;color:var(--soft)}
+.bear input{margin-bottom:10px}
+@media(max-width:720px){.bear{grid-template-columns:1fr}.bear figure{max-width:340px;margin:0 auto}}
+.tools{max-width:980px;margin:0 auto;padding:0 max(5vw,18px) clamp(48px,7vw,96px)}
+.tools>h2{margin:0 0 10px}.tools>p{font-size:18px;max-width:60ch}
+.tgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);margin-top:26px}
+.tgrid h3{margin:0 0 6px}.tgrid p{color:var(--soft);font-size:16px}
+@media(max-width:640px){.tgrid{grid-template-columns:1fr}}
+input{width:100%;font:17px/1.6 "EB Garamond",serif;color:var(--ink);background:color-mix(in srgb,var(--paper) 60%,#fff 40%);border:1px solid var(--rule);border-radius:2px;padding:12px 14px;min-height:48px}
+:root[data-theme=dark] input{background:var(--paper2)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) input{background:var(--paper2)}}
+input::placeholder{color:var(--soft);opacity:.7}
+</style>
+<main class="list" id="list"></main>
+
+<section class="tools" id="tools">
+  <hr class="rule" style="margin-bottom:40px">
+  <h2>Two more tools from the book</h2>
+  <p>The compass helps you steer. These help when you've gotten off track, and keep you honest along the way.</p>
+  <div class="tgrid">
+    <div><h3>The Tool Kit</h3><p>Seven ways I get lost, from drift to cynicism, and the steps I take to find the trail again.</p>
+      <a class="zoom" href="assets/toolkit.jpg"><img class="art ink" src="assets/toolkit.jpg" width="1000" height="1502" loading="lazy" alt="The Tool Kit: How I find my way back — Drift, Distortion, Stagnation, Isolation, Ego, Fragility, Cynicism, each with steps back to the trail"></a></div>
+    <div><h3>The Trail Log</h3><p>Five minutes most weeks. Values, goals, habits, connections, joy. A few of my entries.</p>
+      <a class="zoom" href="assets/traillog.jpg"><img class="art ink" src="assets/traillog.jpg" width="1000" height="1503" loading="lazy" alt="A page from Ben's Trail Log with sections for values, goals, habits, connections, and joy"></a></div>
+  </div>
+</section>
+
+<style>
+.finish{background:var(--paper2);border-top:1px solid var(--rule)}
+.finish .wrap{max-width:760px}
+.finish h2{margin-bottom:12px}
+.finish .lead{font-size:18px;margin-bottom:26px}
+.fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin-bottom:28px}
+.fields label{display:block;font-size:16px;color:var(--soft);margin-bottom:6px}
+.acts{display:flex;gap:12px;flex-wrap:wrap}
+.note{margin-top:18px;min-height:1.6em;color:var(--pine);font-style:italic}
+.small{color:var(--soft);font-size:15px;margin-top:22px}
+.linkbtn{background:none;border:0;color:var(--soft);text-decoration:underline;font:inherit;cursor:pointer;padding:0;min-height:44px}
+@media(max-width:600px){.fields{grid-template-columns:1fr}.acts .btn{flex:1 1 100%;justify-content:center}}
+</style>
+<section class="band finish" id="finish"><div class="wrap">
+  <h2>Send it to me.</h2>
+  <p class="lead">For every compass I receive, I'll donate the price of the book to a charity of your choice. Name it below.</p>
+  <div class="fields">
+    <div><label for="who">Your name (optional)</label><input id="who" autocomplete="name"></div>
+    <div><label for="charity">Your charity</label><input id="charity" placeholder="e.g., your local food bank"></div>
+  </div>
+  <div class="acts">
+    <button class="btn solid" id="send" type="button">Email it to Ben</button>
+    <button class="btn" id="pdf" type="button">Print or save as PDF</button>
+    <button class="btn" id="copy" type="button">Copy my compass</button>
+  </div>
+  <p class="note" id="note" role="status"></p>
+  <p class="small">Your words stay in this browser until you send them. Nothing is collected. If the email button doesn't open your mail app, copy your compass and send it to <b>ben@bearfeldman.com</b>.</p>
+  <button class="linkbtn" id="clear" type="button">Clear and start over</button>
+</div></section>
+
+<footer class="foot">
+  <p>Every bear needs a compass.</p>
+  <p>© 2026 Ben Feldman · Bear Feldman Press · <a href="index.html">bearfeldman.com</a></p>
+</footer>
+
+<style>
+#printout{display:none}
+@media print{
+  @page{size:letter;margin:.55in}
+  body{background:#fff;color:#111;font-size:11pt}
+  body>*:not(#printout){display:none!important}
+  #printout{display:block}
+  #printout header{display:flex;align-items:center;gap:16px;border-bottom:1px solid #111;padding-bottom:10px;margin-bottom:14px}
+  #printout header img{width:62px;filter:none}
+  #printout h1{font-size:28pt}
+  #printout .pm{color:#555;font-style:italic;font-size:10.5pt}
+  #printout .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 22px}
+  #printout .cell{break-inside:avoid;border-top:1px solid #bbb;padding-top:6px}
+  #printout .cell.wide{grid-column:1/-1}
+  #printout h3{font-size:15pt;margin-bottom:2px}
+  #printout .d{font-style:italic;color:#555;font-size:10pt}
+  #printout p{white-space:pre-wrap;margin:4px 0 0;font-size:10.5pt;line-height:1.4}
+  #printout footer{margin-top:16px;font-size:9pt;color:#666;text-align:center}
+}
+</style>
+<div id="printout"></div>
+
+<script>
+{
+const B=[
+ {id:'purpose',t:'Find Your Mountain',d:'Purpose',s:'Choose your mountain. No one is coming to assign one to you.',m:['Choose your direction','Check your compass','When you get there, choose again']},
+ {id:'integrity',t:'Stand Upright',d:'Integrity',s:'Define your values. Do not let the room define them.',m:['Know what you stand for','Notice the shrink','Stand up again']},
+ {id:'vitality',t:'Move the Bear',d:'Vitality',s:'Move the bear. Don\u2019t wait. Aliveness lives on the uphill.',m:['Start before you\u2019re ready','Move daily','Stay in motion']},
+ {id:'connection',t:'Tend the Campfire',d:'Connection',s:'Show up. Stay connected. Do the small things.',m:['Reach out','Show up small','Keep tending']},
+ {id:'contribution',t:'Leave the Woods Better',d:'Contribution',s:'Someone gave you a shot. Do the same.',m:['Serve someone else','Lead with warmth','Welcome all']},
+ {id:'resilience',t:'Weather the Winter',d:'Resilience',s:'Winter strips away illusion. Stay present. Build on what remains.',m:['Don\u2019t go it alone','Notice what\u2019s still working','Build on what remains']},
+ {id:'joy',t:'Roll in the Grass',d:'Joy',s:'Stay playful. Life fills up with chaos. Choose joy anyway.',m:['Schedule play','Catch the joy','Try something new']}
+];
+const KEY='bf-compass-v2';
+const $=s=>document.querySelector(s);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){}
+
+$('#list').innerHTML=B.map(b=>`<article class="bear"><figure><img class="art ink" src="assets/c_${b.d.toLowerCase()}.jpg" width="640" height="620" loading="lazy" alt="Ben's ${b.d} bearings: ${b.m.join('; ')}"><figcaption>Mine</figcaption></figure>
+<div><header><h2>${b.t}</h2><span class="dom">${b.d}</span></header><blockquote>${b.s}</blockquote>
+${[0,1,2].map(i=>`<input id="f-${b.id}-${i}" data-id="${b.id}" data-i="${i}" aria-label="${b.d} bearing ${i+1}" placeholder="Your bearing" maxlength="80">`).join('')}</div></article>`).join('');
+$('#prog').innerHTML=B.map(()=>'<i></i>').join('');
+const fs=[...document.querySelectorAll('input[data-id]')];
+fs.forEach(f=>f.value=(saved[f.dataset.id]||[])[f.dataset.i]||'');
+$('#who').value=saved.who||'';$('#charity').value=saved.charity||'';
+
+function data(){const o={who:$('#who').value.trim(),charity:$('#charity').value.trim()};B.forEach(b=>o[b.id]=[0,1,2].map(i=>$(`#f-${b.id}-${i}`).value.trim()));return o}
+const has=a=>a&&a.some(Boolean);
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data()))}catch(e){}}
+function progress(){
+  const o=data(),n=B.filter(b=>has(o[b.id])).length;
+  document.querySelectorAll('#prog i').forEach((i,k)=>i.classList.toggle('on',has(o[B[k].id])));
+  $('#count').textContent=n===7?'All seven bearings set.':`${n} of 7 bearings`;
+}
+function text(){
+  const o=data();let s='MY COMPASS'+(o.who?` — ${o.who}`:'')+'\n\n';
+  B.forEach(b=>{s+=`${b.t.toUpperCase()} (${b.d})\n${o[b.id]||'—'}\n\n`});
+  if(o.charity)s+=`My charity: ${o.charity}\n`;
+  return s;
+}
+function say(m){$('#note').textContent=m}
+async function copy(){try{await navigator.clipboard.writeText(text());return true}catch(e){return false}}
+
+document.addEventListener('input',e=>{if(e.target.matches('input')){save();progress()}});
+
+$('#send').addEventListener('click',async()=>{
+  const o=data();
+  if(!B.some(b=>has(o[b.id]))){say('Write at least one bearing first.');return}
+  const subj='My compass'+(o.who?` — ${o.who}`:'');
+  let body=text();
+  if(body.length>1600){
+    const ok=await copy();
+    body=ok?'My compass is copied to my clipboard — pasting it here:\n\n':'(Paste your compass here.)\n\n';
+    say(ok?'Your compass is long, so it’s copied. Paste it into the email that opens.':'Use “Copy my compass,” then paste it into your email.');
+  }else say('Your mail app should open with your compass filled in. Send it from there.');
+  location.href=`mailto:ben@bearfeldman.com?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(body)}`;
+});
+
+$('#copy').addEventListener('click',async()=>say(await copy()?'Copied. Paste it anywhere.':'Copy didn’t work here. Select your text and copy it by hand.'));
+
+$('#pdf').addEventListener('click',()=>{
+  const o=data(),today=new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
+  $('#printout').innerHTML=`<header><img src="assets/wheel.jpg" alt=""><div><h1>My Compass</h1><div class="pm">${o.who?esc(o.who)+' · ':''}${today}</div></div></header>
+  <div class="grid">${B.map((b,i)=>`<div class="cell${i===6?' wide':''}"><h3>${b.d}</h3><div class="d">${b.d} — ${b.s}</div><p>${o[b.id].filter(Boolean).map(esc).join('<br>')}</p></div>`).join('')}</div>
+  <footer>The Bear Essentials · bearfeldman.com · Every bear needs a compass.</footer>`;
+  try{window.print();say('Choose “Save as PDF” in the print window to keep a copy.')}catch(e){say('Printing is blocked in this preview. It works on the live site.')}
+});
+
+$('#clear').addEventListener('click',()=>{
+  if($('#clear').dataset.arm!=='1'){$('#clear').dataset.arm='1';$('#clear').textContent='Tap again to erase everything';setTimeout(()=>{$('#clear').dataset.arm='';$('#clear').textContent='Clear and start over'},4000);return}
+  fs.forEach(f=>f.value='');$('#who').value='';$('#charity').value='';
+  try{localStorage.removeItem(KEY)}catch(e){}
+  $('#clear').dataset.arm='';$('#clear').textContent='Clear and start over';progress();say('Cleared.');
+});
+
+progress();
+}
+</script>
+</body>
+</html>
