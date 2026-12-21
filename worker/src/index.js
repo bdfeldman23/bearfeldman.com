@@ -153,7 +153,7 @@ async function send(env, b) {
       headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         from: env.MAIL_FROM,
-        to: [env.BEN_EMAIL],
+        to: [String(env.BEN_EMAIL || "").trim()],
         reply_to: b.consent_reply ? email : undefined,
         subject: `A compass from ${b.name || email}`,
         html: letter(b, compass, answers),
