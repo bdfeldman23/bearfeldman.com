@@ -1,0 +1,16 @@
+{
+  "name": "compass-beta-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "bundle": "esbuild src/index.js --bundle --format=esm --platform=neutral --main-fields=module,main --outfile=dist/worker.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "wrangler": "^4.0.0"
+  }
+}
