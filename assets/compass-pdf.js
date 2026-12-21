@@ -1,9 +1,9 @@
-// Draws the two-page compass as a real PDF in the reader's browser (jsPDF, fonts embedded).
-// window.compassPDF({ name, date, purpose, bearings:[{phrase, meaning, drift[], back[]}] }) -> Promise<jsPDF doc>
+// Draws the one-page compass as a real PDF in the reader's browser (jsPDF, fonts embedded).
+// window.compassPDF({ name, date, mission, values[5], mnemonic, pies:[{domain, sentence}] }) -> Promise<jsPDF doc>
 (() => {
 "use strict";
 const BASE = "assets/pdf/";
-const INK = [26, 24, 22], SOFT = [91, 84, 76], RULE = [207, 195, 179];
+const INK = [26, 24, 22], SOFT = [91, 84, 76];
 let ready = null;
 
 function loadScript(src) {
@@ -23,6 +23,39 @@ function load() {
   return ready;
 }
 
+// The axis-aligned box inside one wedge of the ring (centered on angle a) that lets this text be largest.
+// Rough type estimate: an italic character is about 0.42em wide; the name and ornament take about 2.4em.
+function fitBox(a, per, Rin, R, pad, chars = 80, name = 10) {
+  const inside = (dx, dy) => {
+    const r = Math.hypot(dx, dy);
+    if (r < Rin + pad || r > R - pad) return false;
+    let d = Math.atan2(dy, dx) - a; d = Math.atan2(Math.sin(d), Math.cos(d));
+    const room = per / 2 - Math.abs(d);
+    return room > 0 && r * Math.sin(room) >= pad;
+  };
+  const fits = (cx, cy, w, h) => {
+    for (let i = 0; i <= 6; i++) {
+      const t = i / 6, x = cx - w / 2 + w * t, y = cy - h / 2 + h * t;
+      if (!inside(x, cy - h / 2) || !inside(x, cy + h / 2) || !inside(cx - w / 2, y) || !inside(cx + w / 2, y)) return false;
+    }
+    return true;
+  };
+  let best = { s: 0 };
+  for (let f = 0.3; f <= 0.71; f += 0.05) {
+    const rc = Rin + (R - Rin) * f, cx = rc * Math.cos(a), cy = rc * Math.sin(a);
+    for (let w = (R - Rin) * 0.4; w <= (R - Rin) * 2; w += (R - Rin) / 40) {
+      let lo = 0, hi = (R - Rin) * 1.6;
+      for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (fits(cx, cy, w, m)) lo = m; else hi = m; }
+      const h = lo;
+      if (!h) continue;
+      let fs = 40;
+      for (; fs > 4; fs -= 0.25) { const per1 = Math.max(1, Math.floor(w / (0.42 * fs))); if (name * 0.8 * fs <= w && 2.4 * fs + Math.ceil(chars / per1 + 0.3) * 1.2 * fs <= h) break; }
+      if (fs > best.s) best = { s: fs, dx: cx, dy: cy, w, h };
+    }
+  }
+  return best;
+}
+
 async function compassPDF(d) {
   const f = await load();
   const doc = new window.jspdf.jsPDF({ unit: "pt", format: "letter", compress: true });
@@ -32,26 +65,20 @@ async function compassPDF(d) {
   doc.setProperties({ title: "My Compass", author: d.name || "", creator: "bearfeldman.com" });
   const W = 612, M = 44;
   const font = (fam, size, col = INK) => { doc.setFont(fam, "normal"); doc.setFontSize(size); doc.setTextColor(...col); };
-  const header = (title, right) => {
-    font("CormorantBold", 26); doc.text(title, M, 64);
-    font("CormorantItalic", 11, SOFT); doc.text(right, W - M, 64, { align: "right", maxWidth: 300 });
-    doc.setDrawColor(...INK); doc.setLineWidth(0.8); doc.line(M, 74, W - M, 74);
-  };
-  const footer = (t) => { font("CormorantItalic", 9.5, SOFT); doc.text(t, W / 2, 752, { align: "center" }); };
 
-  // ---------- page 1: the wheel ----------
-  header("My Compass", [d.name, d.date].filter(Boolean).join(" · "));
-  const cx = W / 2, cy = 418, R = 254, k = R / 386, Rin = 214 * k, Rb = 152 * k;
-  const N = d.bearings.length, per = (2 * Math.PI) / N, a0 = -Math.PI / 2 - per / 2;
+  // header
+  font("CormorantBold", 26); doc.text("My Compass", M, 64);
+  font("CormorantItalic", 11, SOFT); doc.text(["First draft", d.name, d.date].filter(Boolean).join(" · "), W - M, 64, { align: "right", maxWidth: 320 });
+  doc.setDrawColor(...INK); doc.setLineWidth(0.8); doc.line(M, 74, W - M, 74);
+
+  // the wheel: mission, values and mnemonic in the center; seven domains around it
+  const cx = W / 2, cy = 410, R = 262, k = R / 386, Rin = 232 * k, Rb = 200 * k;
+  const pies = d.pies, N = pies.length || 7, per = (2 * Math.PI) / N, a0 = -Math.PI / 2 - per / 2;
   const P = (r, a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
   doc.setDrawColor(...INK);
   const ring = (r, w) => { doc.setLineWidth(w); doc.circle(cx, cy, r, "S"); };
-  ring(R, 2); ring(R - 4.5, 0.6); ring(Rin, 1.4); ring(Rin - 4, 0.6); ring(Rb, 1.4);
+  ring(R, 2); ring(R - 4.5, 0.6); ring(Rin, 1.4); ring(Rin - 3.5, 0.6); ring(Rb, 1.2);
   doc.setLineDashPattern([1, 2], 0); ring(Rb - 3, 0.4); doc.setLineDashPattern([], 0);
-  for (let t = 0; t < 72; t++) {
-    const a = (t * Math.PI) / 36, [x1, y1] = P(Rb + 1.5, a), [x2, y2] = P(Rb + (t % 6 ? 4.5 : 8), a);
-    doc.setLineWidth(t % 6 ? 0.4 : 0.8); doc.line(x1, y1, x2, y2);
-  }
   doc.setLineWidth(0.9);
   for (let s = 0; s < N; s++) {
     const a = a0 + s * per, nx = -Math.sin(a), ny = Math.cos(a);
@@ -59,7 +86,7 @@ async function compassPDF(d) {
   }
   // band lettering, set one character at a time along the arc
   const arcText = (txt, r, top) => {
-    font("CormorantBold", 9.5); const sp = 2.6;
+    font("CormorantBold", 8.5); const sp = 2.4;
     const widths = [...txt].map((ch) => doc.getTextWidth(ch) + sp), total = widths.reduce((x, y) => x + y, 0) - sp;
     let th = top ? -Math.PI / 2 - total / r / 2 : Math.PI / 2 + total / r / 2;
     [...txt].forEach((ch, i) => {
@@ -68,70 +95,48 @@ async function compassPDF(d) {
       th += (top ? 1 : -1) * widths[i] / r;
     });
   };
-  arcText("BUILD · DRIFT · NOTICE · RETURN", Rb + 12, true);
-  arcText("MY COMPASS", Rin - 12, false);
-  // purpose at the center
-  const fitBlock = (lines, size, lead) => lines.length * size * lead;
-  let ps = 16, pl;
-  for (; ps > 9; ps -= 0.5) { font("CormorantItalic", ps); pl = doc.splitTextToSize(d.purpose || "", (Rb - 6) * 1.35); if (fitBlock(pl, ps, 1.15) <= (Rb - 6) * 1.3) break; }
-  font("CormorantItalic", ps);
-  let py = cy - fitBlock(pl, ps, 1.15) / 2 + ps * 0.8;
-  pl.forEach((ln) => { doc.text(ln, cx, py, { align: "center" }); py += ps * 1.15; });
-  // the slices
-  const rm = (Rin + R) / 2 + 1, depth = (R - Rin) * 0.82, chord = Math.min(2 * rm * Math.sin(per / 2) * 0.74, 150);
-  d.bearings.forEach((b, s) => {
-    const a = a0 + (s + 0.5) * per, [x, y] = P(rm, a), c2 = Math.cos(a) ** 2, s2 = Math.sin(a) ** 2;
-    const w = chord * s2 + Math.min(depth, chord) * 0.88 * c2, h = depth * s2 + Math.max(depth, Math.min(chord, 120)) * c2;
-    let fs = N <= 4 ? 15 : N <= 6 ? 13.5 : 12.5, ph, mn, total;
-    for (; fs > 7; fs -= 0.5) {
-      font("CormorantBold", fs); ph = doc.splitTextToSize(b.phrase, w);
-      font("CormorantItalic", fs * 0.78); mn = doc.splitTextToSize(b.meaning, w);
-      total = 9 + ph.length * fs * 1.05 + 9 + mn.length * fs * 0.78 * 1.2;
-      if (total <= h) break;
-    }
-    let yy = y - total / 2;
-    font("CormorantBold", 8.5); doc.text(`${s + 1}.`, x, yy + 6.5, { align: "center" }); yy += 9;
-    font("CormorantBold", fs); ph.forEach((ln) => { yy += fs * 1.05; doc.text(ln, x, yy - fs * 0.22, { align: "center" }); });
-    yy += 4.5; doc.setLineWidth(0.5); doc.line(x - w * 0.27, yy, x + w * 0.27, yy);
-    doc.setFillColor(255, 255, 255); const dm = 2.4; doc.lines([[dm, dm], [dm, -dm], [-dm, -dm], [-dm, dm]], x - dm, yy, [1, 1], "FD", true);
-    yy += 4.5;
-    font("CormorantItalic", fs * 0.78); mn.forEach((ln) => { yy += fs * 0.78 * 1.2; doc.text(ln, x, yy - fs * 0.2, { align: "center" }); });
-  });
-  footer("The Bear Essentials · bearfeldman.com · Every bear needs a compass.");
+  const bandMid = (Rb + Rin) / 2;
+  arcText("BUILD · DRIFT · NOTICE · RETURN", bandMid - 3, true);
+  arcText("A FIRST DRAFT", bandMid + 3, false);
 
-  // ---------- page 2: when I drift ----------
-  doc.addPage();
-  header("When I Drift", d.purpose || "");
-  const colW = (W - 2 * M - 24) / 2;
-  // Pick the largest type size that fits page 2 on one sheet; past the smallest, it runs onto more pages.
-  const sizes = [1, 0.94, 0.88, 0.82];
-  const layout = (z, draw) => {
-    let y = 96;
-    const T = 15 * z, Mn = 11.5 * z, L = 10 * z, LH = 12.5 * z, H = 7.5 * z;
-    const listH = (items) => { font("EBGaramond", L); return items.reduce((t, it) => t + doc.splitTextToSize(it, colW - 10).length * LH + 2 * z, 0); };
-    d.bearings.forEach((b, i) => {
-      font("CormorantBold", T); const tl = doc.splitTextToSize(`${i + 1}. ${b.phrase}`, W - 2 * M);
-      font("CormorantItalic", Mn); const ml = doc.splitTextToSize(b.meaning, W - 2 * M);
-      const need = 16 * z + tl.length * T * 1.13 + ml.length * Mn * 1.22 + 19 * z + Math.max(listH(b.drift || []), listH(b.back || [])) + 4 * z;
-      if (draw && y + need > 735) { footer("You do not graduate from them. You return to them."); doc.addPage(); header("When I Drift", d.purpose || ""); y = 96; }
-      if (!draw) { y += need; return; }
-      doc.setDrawColor(...RULE); doc.setLineWidth(0.6); doc.line(M, y, W - M, y); y += 16 * z;
-      font("CormorantBold", T); tl.forEach((ln) => { doc.text(ln, M, y); y += T * 1.13; });
-      font("CormorantItalic", Mn, SOFT); ml.forEach((ln) => { doc.text(ln, M, y - 2); y += Mn * 1.22; });
-      const col = (title, items, x) => {
-        let yy = y + 5 * z; font("EBGaramond", H, SOFT); doc.text(title, x, yy, { charSpace: 0.9 }); yy += 14 * z;
-        font("EBGaramond", L);
-        items.forEach((it) => { const ls = doc.splitTextToSize(it, colW - 10); doc.text("•", x, yy); ls.forEach((ln) => { doc.text(ln, x + 9, yy); yy += LH; }); yy += 2 * z; });
-        return yy;
-      };
-      const y1 = col("HOW I KNOW I'VE DRIFTED", b.drift || [], M), y2 = col("HOW I GET BACK ON COURSE", b.back || [], M + colW + 24);
-      y = Math.max(y1, y2) + 4 * z;
-    });
-    return y;
-  };
-  const z = sizes.find((zz) => layout(zz, false) <= 735) || sizes[sizes.length - 1];
-  layout(z, true);
-  footer("You do not graduate from them. You return to them.");
+  // center: mission, then the five values, then the mnemonic; shrink together until it fits
+  const cw = Rb * 1.5, ch = Rb * 1.12;
+  const values = (d.values || []).join("  ·  ").toUpperCase();
+  let z = 1, ml, vl, nl, total;
+  for (; z > 0.5; z -= 0.04) {
+    font("CormorantItalic", 15 * z); ml = doc.splitTextToSize(d.mission || "", cw);
+    font("CormorantBold", 9.5 * z); vl = doc.splitTextToSize(values, cw * 0.95);
+    font("CormorantItalic", 11 * z); nl = d.mnemonic ? doc.splitTextToSize(d.mnemonic, cw * 0.9) : [];
+    total = ml.length * 15 * z * 1.15 + 12 * z + vl.length * 9.5 * z * 1.35 + (nl.length ? 5 * z + nl.length * 11 * z * 1.2 : 0);
+    if (total <= ch) break;
+  }
+  let y = cy - total / 2;
+  font("CormorantItalic", 15 * z); ml.forEach((ln) => { y += 15 * z * 1.15; doc.text(ln, cx, y - 15 * z * 0.25, { align: "center" }); });
+  y += 6 * z; doc.setLineWidth(0.5); doc.line(cx - cw * 0.18, y, cx + cw * 0.18, y); y += 6 * z;
+  font("CormorantBold", 9.5 * z); vl.forEach((ln) => { y += 9.5 * z * 1.35; doc.text(ln, cx, y - 9.5 * z * 0.3, { align: "center", charSpace: 0.6 * z }); });
+  if (nl.length) { y += 5 * z; font("CormorantItalic", 11 * z, SOFT); nl.forEach((ln) => { y += 11 * z * 1.2; doc.text(ln, cx, y - 11 * z * 0.25, { align: "center" }); }); }
+
+  // the seven slices
+  pies.forEach((p, s) => {
+    const a = a0 + (s + 0.5) * per, B = fitBox(a, per, Rin, R - 4.5, 6, (p.sentence || "").length, p.domain.length), x = cx + B.dx, yc = cy + B.dy, w = B.w, h = B.h;
+    const name = p.domain.toUpperCase();
+    let fs = 11, sl, tot;
+    for (; fs > 6; fs -= 0.25) {
+      font("CormorantItalic", fs); sl = doc.splitTextToSize(p.sentence || "", w);
+      tot = 10 + 9 + sl.length * fs * 1.18;
+      if (tot <= h) break;
+    }
+    let yy = yc - tot / 2;
+    font("CormorantBold", 9); doc.text(name, x, yy + 8, { align: "center", charSpace: 1 }); yy += 10;
+    yy += 4; doc.setLineWidth(0.5); doc.line(x - w * 0.22, yy, x + w * 0.22, yy);
+    doc.setFillColor(255, 255, 255); const dm = 2.2; doc.lines([[dm, dm], [dm, -dm], [-dm, -dm], [-dm, dm]], x - dm, yy, [1, 1], "FD", true);
+    yy += 5;
+    font("CormorantItalic", fs); sl.forEach((ln) => { yy += fs * 1.18; doc.text(ln, x, yy - fs * 0.22, { align: "center" }); });
+  });
+
+  // footer: the first-draft reminder (draft wording for Ben)
+  font("CormorantItalic", 12); doc.text("This is a first draft. Live with it. Notice what’s off. Change it.", W / 2, 712, { align: "center" });
+  font("CormorantItalic", 9.5, SOFT); doc.text("The Bear Essentials · bearfeldman.com · You do not graduate from it. You return to it.", W / 2, 752, { align: "center" });
   return doc;
 }
 

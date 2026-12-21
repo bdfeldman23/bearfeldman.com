@@ -1,4 +1,5 @@
-// Compass builder beta. One sitting: stories -> bearings -> center -> page 2 -> send to Ben.
+// Compass builder beta, script v2. One sitting, a first draft:
+// stories -> five values -> mnemonic -> mission -> seven slices -> review -> send to Ben.
 // The guide's prompts live on the server (worker/). This page only sends the reader's words.
 (() => {
 "use strict";
@@ -6,14 +7,14 @@
 // The worker (worker/). Add ?preview to the page address for placeholder replies without the server.
 const API_BASE = location.hostname === "localhost" ? (localStorage.getItem("bf-api") || "") : "https://compass-beta-api.bdfeldman23.workers.dev";
 
-const KEY = "bf-compass-beta-v1";
+const KEY = "bf-compass-beta-v2";
 const CODE_KEY = "bf-beta-code";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 const params = new URLSearchParams(location.search);
-if (params.get("code")) { try { localStorage.setItem(CODE_KEY, params.get("code")); } catch {} history.replaceState(null, "", location.pathname); }
+if (params.get("code")) { try { localStorage.setItem(CODE_KEY, params.get("code")); } catch {} history.replaceState(null, "", location.pathname + (params.has("preview") ? "?preview" : "")); }
 const CODE = (() => { try { return localStorage.getItem(CODE_KEY) || ""; } catch { return ""; } })();
 const PREVIEW = !API_BASE || params.has("preview");
 
@@ -27,10 +28,23 @@ const DOMAINS = {
   Resilience:   { title: "Weather the Winter",     stand: "Winter strips away illusion. Stay present. Build on what remains." },
   Joy:          { title: "Roll in the Grass",      stand: "Stay playful. Life fills up with chaos. Choose joy anyway." },
 };
-// Easy things go unsaid, so Joy and Resilience get checked first.
-const NUDGE_ORDER = ["Joy", "Resilience", "Vitality", "Connection", "Contribution", "Integrity", "Purpose"];
+const DOMAIN_ORDER = Object.keys(DOMAINS);
 
-// The approved question set. Ben's scenes show only when a reader asks.
+// The large list behind the guide's offers (same list the server uses).
+const VALUES = [
+  "Acceptance", "Accountability", "Adventure", "Authenticity", "Balance", "Belonging", "Boldness", "Bravery", "Calm", "Candor",
+  "Care", "Challenge", "Clarity", "Commitment", "Community", "Compassion", "Connection", "Courage", "Craft", "Creativity",
+  "Curiosity", "Dependability", "Determination", "Devotion", "Dignity", "Discipline", "Discovery", "Empathy", "Encouragement", "Energy",
+  "Enthusiasm", "Excellence", "Exploration", "Fairness", "Faith", "Family", "Freedom", "Friendship", "Fun", "Generosity",
+  "Gentleness", "Genuineness", "Gratitude", "Growth", "Harmony", "Health", "Honesty", "Hope", "Hospitality", "Humility",
+  "Humor", "Imagination", "Independence", "Initiative", "Integrity", "Intention", "Joy", "Justice", "Kindness", "Leadership",
+  "Learning", "Love", "Loyalty", "Mastery", "Mentorship", "Mindfulness", "Nature", "Openness", "Optimism", "Patience",
+  "Peace", "Perseverance", "Play", "Playfulness", "Presence", "Purpose", "Resilience", "Resourcefulness", "Respect", "Responsibility",
+  "Risk", "Self-respect", "Service", "Simplicity", "Spirit", "Stewardship", "Strength", "Teamwork", "Tenacity", "Thoughtfulness",
+  "Tradition", "Trust", "Truth", "Understanding", "Vitality", "Warmth", "Wisdom", "Wonder", "Zest",
+];
+
+// Script v2. Stories first (part 1), then the two mission questions (part 3). Ben's scenes show only when a reader asks.
 const QS = [
   { key: "alive", q: "Tell me about a time you felt most alive.",
     hint: "Where were you? What were you doing? What did it feel like?",
@@ -43,26 +57,34 @@ const QS = [
     ben: ["I had spent my whole life climbing, but no one had ever asked whether I liked the terrain.", "I quit.", "I could not make one more of those phone calls.", "No job. No real plan."] },
   { key: "anger", q: "What makes you angrier than it seems to make other people?",
     hint: "What gets under your skin when others shrug?",
-    ben: ["Bad, selfish leadership."] , benNote: "Ben’s answer when he tried this question." },
-  { key: "thanks", q: "What do people thank you for?",
-    hint: "What do they come back to you for?",
-    ben: ["Over the course of four months, I would invite friends to “check out” the project, only to get them to pour concrete, drill slats, and pull cable.", "When it was finished, people started using it immediately."] },
+    ben: ["Bad, selfish leadership."], benNote: "Ben’s answer when he tried this question." },
+  { key: "feel", q: "What do you hope people feel after they’ve spent time with you?",
+    hint: "Think of the people you spend the most time with.",
+    ben: ["Tamika, one of my mentees, telling me she had a strange feeling she hadn’t recognized in a while.", "It was happiness."] },
   { key: "working", q: "What do you want to be truer of you than it is today?",
     hint: "The part of you that still takes work.",
     ben: ["Some of these come naturally. Playful — that one I’ve never had to work at. Responsible — I’ll put that one up against anyone.", "But compassion? That one takes work for me."] },
   { key: "tuesday", q: "Walk me through your best ordinary Tuesday, from waking up to going to bed.",
     hint: "Not a vacation. A real Tuesday that leaves you full.",
     ben: ["It was Tuesday morning. Ten o’clock. Normal people were working.", "And I was in the woods cutting branches with a couple of old geezers.", "Home at five. Dinner and broccoli complaints at six. Harry Potter with both kids squeezed in beside me at eight. And Pam at ten, reminding me I’m still me."] },
+  { key: "genius", q: "What is your genius? Something you love to do and are really good at.",
+    hint: "Not your job title. The thing you do that comes alive in your hands." },
+  { key: "missing", q: "What would be missing if you stopped?",
+    hint: "From the people around you. From your corner of the world." },
 ];
+const STORIES = 7; // QS[0..6] are part 1; QS[7..8] lead into the mission
 
-const TRAIL = [["Your stories", ["q"]], ["Your bearings", ["propose", "own", "nudge"]], ["Your center", ["purpose"]], ["When you drift", ["page2"]], ["Your compass", ["review", "sent"]]];
+const TRAIL = [["Your stories", (s) => s.step === "q" && s.qi < STORIES], ["Your values", (s) => ["values", "missed", "mnemonic"].includes(s.step)],
+  ["Your mission", (s) => (s.step === "q" && s.qi >= STORIES) || s.step === "mission"], ["Your seven", (s) => s.step === "pie"], ["Your compass", (s) => ["review", "sent"].includes(s.step)]];
 
 // ---------- state ----------
-const fresh = () => ({ step: "intro", qi: 0, answers: {}, proposed: [], missed: "", revised: false, bearings: [], nudge: null, purposeOptions: [], purpose: "", p2i: 0, send: { name: "", email: "", charity: "", consent_reply: true, consent_use: false, share_answers: false, feedback: "" } });
+const freshSend = () => ({ name: "", email: "", charity: "", consent_reply: true, consent_use: false, share_answers: false, feedback: "" });
+const fresh = () => ({ step: "intro", qi: 0, answers: {}, heard: "", offers: [], values: [], missed: "", missedReply: null, mnemonics: [], avoid: [], mnemonic: "",
+  missionOptions: [], missionPrev: [], mission: "", pi: 0, pies: {}, reviewNote: null, send: freshSend() });
 let S = fresh();
 try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && s.step) S = Object.assign(fresh(), s); } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
-const kept = () => S.bearings.filter((b) => !b.dropped);
+const piesList = () => DOMAIN_ORDER.map((d) => ({ domain: d, sentence: (S.pies[d]?.sentence || "").trim() }));
 
 // ---------- talking to the guide ----------
 let busy = false;
@@ -74,7 +96,6 @@ async function ask(task, data) {
   return j;
 }
 const answersFor = () => Object.fromEntries(QS.map((x) => [x.key, { ...(S.answers[x.key] || {}), q: x.q }]));
-const brief = (b) => ({ phrase: b.phrase, meaning: b.meaning, domains: b.domains || [] });
 
 function errText(e) {
   const m = String(e?.message || e);
@@ -86,11 +107,12 @@ function errText(e) {
 // ---------- rendering ----------
 const app = $("#app");
 function trail() {
-  const idx = TRAIL.findIndex(([, steps]) => steps.includes(S.step));
+  const idx = TRAIL.findIndex(([, on]) => on(S));
   $("#trail").innerHTML = S.step === "intro" ? "" : TRAIL.map(([t], i) => `<span class="${i === idx ? "on" : i < idx ? "done" : ""}">${t}</span>`).join("");
 }
 function show(html, wide = false) {
   app.classList.toggle("wide", wide);
+  app.oninput = app.onclick = null;
   app.innerHTML = html;
   trail();
   save();
@@ -100,21 +122,33 @@ function show(html, wide = false) {
 const thinking = (msg) => `<div class="thinking"><img class="art" src="assets/rose.webp" alt=""><span>${esc(msg)}</span></div>`;
 const care = (t) => (t ? `<p class="care">${esc(t)}</p>` : "");
 function go(step) { S.step = step; window.scrollTo({ top: 0, behavior: "smooth" }); render(); }
-
-function render() {
-  ({ intro, q: question, propose, own, nudge, purpose, page2, review, sent }[S.step] || intro)();
+// A guide call that shows a retry when it fails.
+async function load(fn, onFail) {
+  if (busy) return; busy = true;
+  try { await fn(); busy = false; render(); }
+  catch (e) {
+    busy = false; console.error(e);
+    const m = $("#msg"); if (!m) return;
+    m.innerHTML = `<p class="err">${esc(errText(e))}</p><div class="row"><button class="btn" id="retry">Try again</button>${onFail ? `<button class="link" id="nofail">${esc(onFail[0])}</button>` : ""}</div>`;
+    $("#retry").onclick = render;
+    if (onFail) $("#nofail").onclick = onFail[1];
+  }
 }
 
-// ---------- intro ----------
+function render() {
+  ({ intro, q: question, values, missed, mnemonic, mission, pie, review, sent }[S.step] || intro)();
+}
+
+// ---------- intro (first-draft framing: Claude's draft wording for Ben to rewrite) ----------
 function intro() {
   const started = Object.keys(S.answers).length > 0;
   show(`<div class="center">
     <img class="art ink hero-art" src="assets/wheel.jpg" alt="The Bear Essentials compass wheel">
     <p class="kicker">Beta · for early readers</p>
-    <h1>Build your compass</h1>
-    <p class="lead">You finished the book. Now build the page you’ll steer by.</p>
-    <p>Seven questions about your life first. Then a guide reads your answers and drafts your bearings, in your words. You keep what’s true, rewrite the rest, and send it to me if you like.</p>
-    <p class="meta">About 30 minutes. One sitting. It doesn’t have to be finished or right. It just has to be yours.</p>
+    <h1>Start your compass</h1>
+    <p class="lead">This is a first draft. It takes about 30 minutes to start, and much longer to get right.</p>
+    <p>Seven questions about your life come first. From your stories, a guide offers words for your five core values. Then you write your mission, and one sentence for each of the seven parts of the compass in the book. The guide drafts. You decide.</p>
+    <p>When you finish, you’ll have one page. Live with it. Notice what’s off. Change it. That’s how a compass gets right.</p>
     <p class="meta">The guide is an AI. It suggests. You decide. I read every compass you send me. — Ben</p>
     ${!PREVIEW && !CODE ? `<p class="care">The compass builder is in early testing. If Ben sent you a link, open it from his email to begin.</p>` : `<div class="row" style="justify-content:center">
       <button class="btn solid" id="go">${started ? "Pick up where you left off" : "Begin"}</button>
@@ -136,18 +170,20 @@ function confirmTwice(btn, msg) {
   return false;
 }
 
-// ---------- the seven questions ----------
+// ---------- questions (stories, then genius and missing) ----------
 function question() {
   const Q = QS[S.qi], a = S.answers[Q.key] || (S.answers[Q.key] = {});
   const stage = a.followup && a.text ? "follow" : "answer";
-  show(`<p class="kicker">Question ${S.qi + 1} of ${QS.length}</p>
+  const kicker = S.qi < STORIES ? `Your stories · question ${S.qi + 1} of ${STORIES}` : `Your mission · question ${S.qi - STORIES + 1} of ${QS.length - STORIES}`;
+  show(`<p class="kicker">${kicker}</p>
+    ${S.qi === STORIES && stage === "answer" ? `<p class="lead">Your values are set. Now the line at the very center: your mission, the thread through your whole life. Two questions first.</p>` : ""}
     <h1 class="q">${esc(Q.q)}</h1>
     ${stage === "answer" ? `
       <textarea id="ans" placeholder="${esc(Q.hint)}" autofocus>${esc(a.text || "")}</textarea>
-      <button class="link" id="stuck">Stuck? See Ben’s</button><div id="scene"></div>
+      ${Q.ben ? `<button class="link" id="stuck">Stuck? See Ben’s</button><div id="scene"></div>` : ""}
       <div id="msg"></div>
       <div class="row">
-        ${S.qi > 0 ? `<button class="link" id="back">Back</button>` : ""}<span class="spacer"></span>
+        <button class="link" id="back">Back</button><span class="spacer"></span>
         <button class="link" id="skip">Skip this one</button>
         <button class="btn solid" id="next">Next</button>
       </div>` : `
@@ -161,14 +197,19 @@ function question() {
         <button class="btn solid" id="nextfu">Next</button>
       </div>`}`);
 
-  const advance = () => { if (S.qi < QS.length - 1) { S.qi++; go("q"); } else go("propose"); };
+  const advance = () => {
+    if (S.qi === STORIES - 1) return go("values");
+    if (S.qi === QS.length - 1) return go("mission");
+    S.qi++; go("q");
+  };
   if (stage === "answer") {
-    $("#stuck").onclick = () => {
+    const st = $("#stuck");
+    if (st) st.onclick = () => {
       $("#scene").innerHTML = `<div class="scene">${Q.ben.map((p) => `<p>${esc(p)}</p>`).join("")}<div class="who">${esc(Q.benNote || "From The Bear Essentials")}</div></div>`;
-      $("#stuck").remove();
+      st.remove();
     };
-    const b = $("#back"); if (b) b.onclick = () => { S.qi--; go("q"); };
-    $("#skip").onclick = () => { a.text = ""; a.followup = ""; advance(); };
+    $("#back").onclick = () => { if (S.qi === 0) go("intro"); else if (S.qi === STORIES) go("mnemonic"); else { S.qi--; go("q"); } };
+    $("#skip").onclick = () => { a.text = ""; a.followup = ""; a.asked = false; advance(); };
     $("#next").onclick = async () => {
       const text = $("#ans").value.trim();
       if (!text) { $("#msg").innerHTML = `<p class="err">Write a little, or skip this one.</p>`; return; }
@@ -197,291 +238,312 @@ function question() {
   }
 }
 
-// ---------- proposed bearings + "what did I miss" ----------
-async function propose() {
-  if (!S.proposed.length) {
-    show(`<p class="kicker">Your bearings</p><h1>Reading your stories</h1>${thinking("The guide is looking for what keeps showing up. This takes a few seconds.")}<div id="msg"></div>`);
-    if (busy) return;
-    busy = true;
-    try {
-      const r = await ask("propose", { answers: answersFor() });
-      S.proposed = r.bearings; S.proposeCare = r.care || "";
-      busy = false; render();
-    } catch (e) {
-      busy = false;
-      $("#msg").innerHTML = `<p class="err">${esc(errText(e))}</p><button class="btn" id="retry">Try again</button>`;
-      $("#retry").onclick = render;
-    }
+// ---------- values: the guide offers about ten words; the reader picks five ----------
+function chip(v, on, extra = "") { return `<button class="chip${on ? " on" : ""}" data-v="${esc(v)}" ${extra}>${esc(v)}</button>`; }
+function pickValue(v) {
+  const i = S.values.findIndex((x) => norm(x) === norm(v));
+  if (i >= 0) { S.values.splice(i, 1); return ""; }
+  if (S.values.length >= 5) return "You have five. Tap one of your five to let it go first.";
+  S.values.push(v); return "";
+}
+function values() {
+  if (!S.offers.length) {
+    show(`<p class="kicker">Your values</p><h1>Reading your stories</h1>${thinking("The guide is looking for what keeps showing up. This takes a few seconds.")}<div id="msg"></div>`);
+    load(async () => {
+      const r = await ask("values", { answers: answersFor() });
+      S.heard = r.heard || ""; S.offers = r.offers || []; S.valuesCare = r.care || "";
+    }, ["Pick from the full list instead", () => { S.offers = [{ value: "", why: "" }]; render(); }]);
     return;
   }
-  show(`<p class="kicker">Your bearings · first draft</p>
-    <h1>Here’s what I heard</h1>
-    <p class="lead">A guide’s first read of your stories. Not the answer. A starting point.</p>
-    ${care(S.proposeCare)}
-    <div class="cards">${S.proposed.map((b, i) => `<div class="card">
-      <div class="n">Bearing ${i + 1}</div><span class="doms">${esc((b.domains || []).join(" · "))}</span>
-      <h3>${esc(b.phrase)}</h3><p class="m">${esc(b.meaning)}</p>
-      ${b.drawn_from ? `<p class="from">From your words: “${esc(b.drawn_from)}”</p>` : ""}
-    </div>`).join("")}</div>
-    <h2 class="sub-q" style="margin-top:36px">Read this over. What did I miss about you?</h2>
-    <p class="meta">Maybe something that comes so naturally you forgot to mention it.</p>
-    <textarea id="missed" class="short" placeholder="Optional. Anything true about you that isn’t here yet.">${esc(S.missed)}</textarea>
-    <div id="msg"></div>
-    <div class="row"><button class="link" id="back">Back to the questions</button><span class="spacer"></span>
-      <button class="btn solid" id="next">${S.missed ? "Revise with this" : "Looks close. Make it mine"}</button></div>`, true);
-  const m = $("#missed"), n = $("#next");
-  m.oninput = () => { n.textContent = m.value.trim() && m.value.trim() !== S.missedUsed ? "Revise with this" : "Looks close. Make it mine"; };
-  $("#back").onclick = () => { S.qi = QS.length - 1; go("q"); };
-  n.onclick = async () => {
-    const missed = m.value.trim(); S.missed = missed;
-    if (missed && missed !== S.missedUsed) {
-      if (busy) return; busy = true; n.disabled = true;
-      $("#msg").innerHTML = thinking("Folding that in…");
-      try {
-        const r = await ask("revise", { answers: answersFor(), bearings: S.proposed.map(brief), missed });
-        S.proposed = r.bearings; S.proposeCare = r.care || ""; S.missedUsed = missed; S.missed = "";
-        busy = false; render();
-      } catch (e) { busy = false; n.disabled = false; $("#msg").innerHTML = `<p class="err">${esc(errText(e))}</p>`; }
-      return;
-    }
-    S.bearings = S.proposed.map((b) => ({ ...b, suggested: b.phrase, phrase: "", dropped: false }));
-    go("own");
+  const offers = S.offers.filter((o) => o.value);
+  const extra = S.values.filter((v) => !offers.some((o) => norm(o.value) === norm(v)));
+  show(`<p class="kicker">Your values</p>
+    <h1>Pick your five</h1>
+    ${S.heard ? `<p class="lead">${esc(S.heard)}</p>` : ""}
+    ${care(S.valuesCare)}
+    ${offers.length ? `<p class="meta">From what you told me, these seem to ring true for you. Tap the five that feel most like you. It’s fine to pick ones I didn’t offer.</p>` : `<p class="meta">Tap the five that feel most like you.</p>`}
+    <div class="offers" id="offers">${offers.map((o) => `<button class="offer${S.values.some((v) => norm(v) === norm(o.value)) ? " on" : ""}" data-v="${esc(o.value)}"><b>${esc(o.value)}</b><span>${esc(o.why)}</span></button>`).join("")}</div>
+    ${extra.length ? `<p class="meta" style="margin-top:14px">Also picked:</p><div class="chips" id="extra">${extra.map((v) => chip(v, true)).join("")}</div>` : ""}
+    <div class="row"><button class="link" id="full">${offers.length ? "See the full list" : "Hide the full list"}</button></div>
+    <div class="chips" id="list" ${offers.length ? "hidden" : ""}>${VALUES.map((v) => chip(v, S.values.some((x) => norm(x) === norm(v)))).join("")}</div>
+    <label class="f" for="own">Or type your own</label>
+    <div class="row" style="margin-top:0"><input type="text" id="own" maxlength="30" placeholder="A word that’s missing" style="flex:1"><button class="btn" id="addown">Add</button></div>
+    <p class="count" id="count"></p><p class="need" id="need"></p>
+    <div class="row"><button class="link" id="back">Back to the questions</button><span class="spacer"></span><button class="btn solid" id="next">Next</button></div>`, true);
+  const count = () => { $("#count").textContent = `${S.values.length} of 5 picked${S.values.length ? ": " + S.values.join(", ") : ""}`; };
+  count();
+  app.onclick = (e) => {
+    const b = e.target.closest("[data-v]"); if (!b) return;
+    $("#need").textContent = pickValue(b.dataset.v); save();
+    app.querySelectorAll(`[data-v]`).forEach((el) => el.classList.toggle("on", S.values.some((v) => norm(v) === norm(el.dataset.v))));
+    count();
   };
-}
-
-// ---------- make them yours ----------
-function own() {
-  const list = S.bearings;
-  show(`<p class="kicker">Your bearings · in your words</p>
-    <h1>Make them yours</h1>
-    <p class="lead">Rewrite each phrase in your own words. Even a small change makes it yours. Fix the meaning if it’s off. Drop what isn’t you. Add what’s missing.</p>
-    <p class="meta">Keep between 4 and 8. Short, like a trail sign.</p>
-    <div class="cards" id="cards"></div>
-    <div class="row"><button class="btn" id="add">+ Add a bearing of my own</button></div>
-    <p class="need" id="need"></p>
-    <div class="row"><button class="link" id="back">Back</button><span class="spacer"></span><button class="btn solid" id="next">Next</button></div>`, true);
-
-  const cards = $("#cards");
-  const draw = () => {
-    cards.innerHTML = list.map((b, i) => `<div class="card${b.dropped ? " dropped" : ""}" data-i="${i}">
-      ${b.suggested ? `<p class="suggest">The guide suggested: <b>${esc(b.suggested)}</b></p>` : `<p class="suggest">Your own bearing</p>`}
-      ${b.dropped ? "" : `<label class="f" for="ph${i}">Your phrase</label>
-      <input type="text" id="ph${i}" data-k="phrase" maxlength="60" value="${esc(b.phrase)}" placeholder="Say it your way">
-      <p class="need"></p>
-      <label class="f" for="mn${i}">What it means</label>
-      <input type="text" id="mn${i}" data-k="meaning" maxlength="160" value="${esc(b.meaning)}" placeholder="One line">`}
-      <div class="tools"><button class="link" data-act="${b.dropped ? "keep" : "drop"}">${b.dropped ? "Bring it back" : "Drop this one"}</button></div>
-    </div>`).join("");
-    check();
+  $("#full").onclick = () => { const l = $("#list"); l.hidden = !l.hidden; $("#full").textContent = l.hidden ? "See the full list" : "Hide the full list"; };
+  $("#addown").onclick = () => {
+    const v = $("#own").value.trim().replace(/^\w/, (c) => c.toUpperCase()); if (!v) return;
+    if (S.values.some((x) => norm(x) === norm(v))) { $("#own").value = ""; return; }
+    const w = pickValue(v); $("#need").textContent = w; if (!w) { save(); render(); }
   };
-  // Never block silently: each card says what it needs, and Next explains instead of going grey.
-  const problem = (b) => {
-    if (b.dropped) return "";
-    if (!b.phrase.trim()) return "Write this bearing in your own words.";
-    if (b.suggested && norm(b.phrase) === norm(b.suggested)) return "That’s the guide’s wording. Change at least a word so it’s yours.";
-    if (!b.meaning.trim()) return "Add a line on what it means.";
-    return "";
-  };
-  const check = (loud = false) => {
-    const k = kept(), n = k.length;
-    list.forEach((b, i) => { const el = $(`.card[data-i="${i}"] .need`); if (el) el.textContent = loud || b.touched ? problem(b) : ""; });
-    const bad = list.findIndex((b) => problem(b));
-    let msg = "";
-    if (bad >= 0) msg = "A card above still needs something. Look for the note under it.";
-    else if (n < 4) msg = `Keep at least 4 bearings. You have ${n}. Add one of your own, or bring one back.`;
-    else if (n > 8) msg = `Eight is the most. You have ${n}. Drop one.`;
-    $("#need").textContent = loud ? msg : "";
-    $("#add").disabled = n >= 8;
-    return { msg, bad };
-  };
-  cards.oninput = (e) => { const c = e.target.closest(".card"); if (!c || !e.target.dataset.k) return; list[c.dataset.i][e.target.dataset.k] = e.target.value; list[c.dataset.i].touched = true; save(); check(); };
-  cards.onclick = (e) => { const a = e.target.dataset.act; if (!a) return; const i = e.target.closest(".card").dataset.i; list[i].dropped = a === "drop"; save(); draw(); };
-  $("#add").onclick = () => { list.push({ phrase: "", meaning: "", domains: [], drawn_from: "", suggested: "", dropped: false }); save(); draw(); $(`#ph${list.length - 1}`).focus(); };
-  $("#back").onclick = () => go("propose");
+  $("#own").onkeydown = (e) => { if (e.key === "Enter") $("#addown").click(); };
+  $("#back").onclick = () => { S.qi = STORIES - 1; go("q"); };
   $("#next").onclick = () => {
-    const { msg, bad } = check(true);
-    if (msg) {
-      const card = bad >= 0 ? $(`.card[data-i="${bad}"]`) : $("#need");
-      card.scrollIntoView({ behavior: "smooth", block: "center" });
-      if (bad >= 0) $(`#ph${bad}`)?.focus({ preventScroll: true });
-      return;
-    }
-    S.bearings = list.filter((b) => !b.dropped).map((b) => ({ ...b, phrase: b.phrase.trim(), meaning: b.meaning.trim() }));
-    S.nudge = null; go("nudge");
+    if (S.values.length !== 5) { $("#need").textContent = `Pick five. You have ${S.values.length}.`; $("#need").scrollIntoView({ behavior: "smooth", block: "center" }); return; }
+    S.missedReply = null; S.mnemonics = []; go("missed");
   };
-  draw();
 }
 
-// ---------- untouched-domain nudge ----------
-async function nudge() {
-  if (!S.nudge) {
-    const touched = new Set(kept().flatMap((b) => b.domains || []));
-    const d = kept().length < 8 ? NUDGE_ORDER.find((x) => !touched.has(x)) : null;
-    S.nudge = { domain: d || "", state: d ? "ask" : "none" };
-  }
-  const N = S.nudge, d = N.domain;
-  if (N.state === "none" || N.state === "done") return go("purpose");
-  if (N.state === "drafting") {
-    show(`<p class="kicker">One more look</p><h1>${esc(d)}</h1>${thinking("Drafting from what you told me…")}<div id="msg"></div>`);
-    if (busy) return; busy = true;
-    try {
-      const r = await ask("domain", { answers: answersFor(), bearings: kept().map(brief), domain: d });
-      N.draft = r.bearing; N.state = "rewrite"; busy = false; render();
-    } catch (e) { busy = false; N.state = "ask"; $("#msg").innerHTML = `<p class="err">${esc(errText(e))}</p><button class="btn" id="retry">Back</button>`; $("#retry").onclick = render; }
-    return;
-  }
-  if (N.state === "rewrite") {
-    show(`<p class="kicker">One more look · ${esc(d)}</p><h1>A bearing for ${esc(d)}</h1>
-      <div class="card"><p class="suggest">The guide suggested: <b>${esc(N.draft.phrase)}</b></p><p class="m">${esc(N.draft.meaning)}</p>
-      <label class="f" for="ph">Your phrase</label><input type="text" id="ph" maxlength="60" placeholder="Say it your way" autofocus>
-      <label class="f" for="mn">What it means</label><input type="text" id="mn" maxlength="160" value="${esc(N.draft.meaning)}"></div>
-      <p class="need" id="need"></p>
-      <div class="row"><button class="link" id="skip">Leave it out after all</button><span class="spacer"></span><button class="btn solid" id="add">Add it to my compass</button></div>`);
-    const ph = $("#ph"), mn = $("#mn"), add = $("#add");
-    const why = () => !ph.value.trim() ? "Write it in your own words first." : norm(ph.value) === norm(N.draft.phrase) ? "That’s the guide’s wording. Change at least a word so it’s yours." : !mn.value.trim() ? "Add a line on what it means." : "";
-    ph.oninput = mn.oninput = () => { if ($("#need").textContent) $("#need").textContent = why(); };
-    $("#skip").onclick = () => { N.state = "done"; go("purpose"); };
-    add.onclick = () => { const w = why(); if (w) { $("#need").textContent = w; ph.focus(); return; } S.bearings.push({ phrase: ph.value.trim(), meaning: mn.value.trim(), domains: [d], drawn_from: N.draft.drawn_from, suggested: N.draft.phrase }); N.state = "done"; go("purpose"); };
-    return;
-  }
-  const D = DOMAINS[d];
-  show(`<p class="kicker">One more look</p>
-    <h1>Your compass doesn’t touch ${esc(d)} yet</h1>
-    <div class="nudge"><img class="art ink" src="assets/c_${d.toLowerCase()}.jpg" alt="Ben’s ${esc(d)} bearings from the book">
-    <div><p class="kicker">${esc(D.title)}</p><p class="lead" style="font-style:italic">${esc(D.stand)}</p>
-    <p>Some compasses don’t need every direction. Yours might. Your call.</p></div></div>
+// ---------- "What did I miss about you?" on its own ----------
+function missed() {
+  const R = S.missedReply;
+  show(`<p class="kicker">Your values</p>
+    <h1 class="q">What did I miss about you?</h1>
+    <p class="lead">Maybe something that comes so naturally you forgot to mention it.</p>
+    <div class="chips">${S.values.map((v) => `<span class="chip on static">${esc(v)}</span>`).join("")}</div>
+    <textarea id="m" class="short" placeholder="Optional. Anything true about you that isn’t here yet." ${R ? "" : "autofocus"}>${esc(S.missed)}</textarea>
+    <div id="msg"></div>
+    ${R ? `${care(R.care)}<p class="sub-q">${esc(R.reply)}</p>
+      ${R.offers?.length ? `<p class="meta">If one of these belongs in your five, tap it, then tap the value it replaces.</p>
+      <div class="offers" id="new">${R.offers.map((o) => `<button class="offer${S.values.includes(o.value) ? " on" : ""}" data-n="${esc(o.value)}"><b>${esc(o.value)}</b><span>${esc(o.why)}</span></button>`).join("")}</div>
+      <div class="chips" id="five">${S.values.map((v) => `<button class="chip on" data-o="${esc(v)}">${esc(v)}</button>`).join("")}</div><p class="need" id="need"></p>` : ""}` : ""}
     <div class="row"><button class="link" id="back">Back</button><span class="spacer"></span>
-    <button class="btn" id="skip">My compass is right without it</button><button class="btn solid" id="add">Add a bearing for ${esc(d)}</button></div>`);
-  $("#back").onclick = () => go("own");
-  $("#skip").onclick = () => { N.state = "done"; go("purpose"); };
-  $("#add").onclick = () => { N.state = "drafting"; render(); };
-}
-
-// ---------- purpose, written last ----------
-async function purpose() {
-  show(`<p class="kicker">Your center</p>
-    <h1>What is it all for?</h1>
-    <p class="lead">One line sits at the center of your compass. Your mountain. What all of your bearings serve.</p>
-    <p class="meta">You wrote your bearings first on purpose. Now look at them together.</p>
-    <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">${kept().map((b) => `<div class="card" style="padding:12px 14px"><b style="font-family:'Cormorant Garamond',serif;font-size:20px">${esc(b.phrase)}</b></div>`).join("")}</div>
-    <div id="opts">${S.purposeOptions.length ? "" : thinking("The guide is drafting a few starting points…")}</div>
-    <label class="f" for="pur">Your center, in your words</label>
-    <textarea id="pur" class="short" maxlength="140" placeholder="Under fifteen words.">${esc(S.purpose)}</textarea>
-    <div class="row"><button class="link" id="back">Back</button><span class="spacer"></span><button class="btn solid" id="next">Next</button></div>`);
-  const pur = $("#pur"), next = $("#next");
-  const check = () => { next.disabled = !pur.value.trim(); };
-  pur.oninput = () => { S.purpose = pur.value; save(); check(); };
-  check();
-  $("#back").onclick = () => go("own");
-  next.onclick = () => { S.purpose = pur.value.trim(); S.p2i = 0; go("page2"); };
-  const drawOpts = () => {
-    $("#opts").innerHTML = `<p class="meta" style="margin-top:24px">Three starting points. Tap one to edit it, or write your own.</p><div class="options">${S.purposeOptions.map((o, i) => `<button class="option" data-i="${i}">${esc(o)}</button>`).join("")}</div>`;
-    $("#opts").onclick = (e) => { const b = e.target.closest(".option"); if (!b) return; pur.value = S.purposeOptions[b.dataset.i]; S.purpose = pur.value; save(); check(); pur.focus(); };
+      <button class="btn${R ? "" : " solid"}" id="tell">${R ? "Tell the guide again" : "Tell the guide"}</button>
+      <button class="btn${R ? " solid" : ""}" id="next">${R ? "Next" : "Nothing missing. Next"}</button></div>`, true);
+  let swapIn = null;
+  $("#back").onclick = () => go("values");
+  $("#next").onclick = () => { S.missed = $("#m").value.trim(); S.mnemonics = []; go("mnemonic"); };
+  $("#tell").onclick = async () => {
+    const text = $("#m").value.trim();
+    if (!text) { $("#msg").innerHTML = `<p class="err">Write a little first, or press Next.</p>`; return; }
+    if (busy) return; busy = true; S.missed = text; save();
+    $("#msg").innerHTML = thinking("Taking that in…");
+    try { const r = await ask("missed", { answers: answersFor(), values: S.values, missed: text }); S.missedReply = r; busy = false; render(); }
+    catch (e) { busy = false; $("#msg").innerHTML = `<p class="err">${esc(errText(e))}</p>`; }
   };
-  if (S.purposeOptions.length) return drawOpts();
-  if (busy) return; busy = true;
-  try {
-    const r = await ask("purpose", { answers: answersFor(), bearings: kept().map(brief) });
-    S.purposeOptions = r.options; busy = false; save();
-    if (S.step === "purpose") drawOpts();
-  } catch (e) { busy = false; $("#opts").innerHTML = `<p class="err">${esc(errText(e))} You can still write your own below.</p>`; }
+  const nw = $("#new"); if (!nw) return;
+  nw.onclick = (e) => {
+    const b = e.target.closest("[data-n]"); if (!b || S.values.includes(b.dataset.n)) return;
+    swapIn = b.dataset.n; nw.querySelectorAll("[data-n]").forEach((x) => x.classList.toggle("pick", x === b));
+    $("#need").textContent = `Now tap the value ${swapIn} replaces.`;
+  };
+  $("#five").onclick = (e) => {
+    const b = e.target.closest("[data-o]"); if (!b || !swapIn) return;
+    S.values[S.values.indexOf(b.dataset.o)] = swapIn; S.mnemonics = []; save(); render();
+  };
 }
 
-// ---------- page 2, one bearing at a time ----------
-async function page2() {
-  const list = kept();
-  if (S.p2i >= list.length) return go("review");
-  const b = list[S.p2i];
-  const head = `<p class="kicker">When you drift · bearing ${S.p2i + 1} of ${list.length}</p>`;
-  if (!b.drift || !b.back) {
-    show(`${head}<div class="p2"><h3>${esc(b.phrase)}</h3><p class="m">${esc(b.meaning)}</p></div>${thinking("Drafting an option for this one…")}<div id="msg"></div>`);
-    if (busy) return; busy = true;
-    try {
-      const r = await ask("page2", { answers: answersFor(), purpose: S.purpose, bearings: list.map(brief), target: brief(b), previous: b.previous, feedback: b.feedback });
-      b.drift = r.drift; b.back = r.back; b.p2care = r.care || ""; busy = false; render();
-    } catch (e) { busy = false; $("#msg").innerHTML = `<p class="err">${esc(errText(e))}</p><button class="btn" id="retry">Try again</button>`; $("#retry").onclick = render; }
+// ---------- mnemonic ----------
+function mnemonic() {
+  if (!S.mnemonics.length) {
+    show(`<p class="kicker">Your values</p><h1>Something to remember them by</h1>${thinking("Playing with the letters…")}<div id="msg"></div>`);
+    load(async () => {
+      const r = await ask("mnemonic", { values: S.values, avoid: S.avoid });
+      S.mnemonics = r.options || [];
+      if (!S.mnemonics.length) S.mnemonics = [{ order: S.values.slice(), mnemonic: "" }];
+    }, ["Skip the mnemonic", () => { S.mnemonics = [{ order: S.values.slice(), mnemonic: "" }]; render(); }]);
     return;
   }
-  const pad = (a) => [...a, "", "", ""].slice(0, 3);
+  show(`<p class="kicker">Your values</p>
+    <h1>Something to remember them by</h1>
+    <p class="lead">Five values are easier to carry with a hook. Tap one, change it, or write your own.</p>
+    <div class="options">${S.mnemonics.filter((m) => m.mnemonic).map((m, i) => `<button class="option" data-i="${i}">${esc(m.mnemonic)}<span class="ord">${esc(m.order.join(" · "))}</span></button>`).join("")}</div>
+    <label class="f" for="mn">Your mnemonic</label>
+    <input type="text" id="mn" maxlength="80" value="${esc(S.mnemonic)}" placeholder="Optional">
+    <p class="count">${esc(S.values.join(" · "))}</p>
+    <div id="msg"></div>
+    <div class="row"><button class="link" id="back">Back</button><button class="link" id="more">Show me others</button><span class="spacer"></span><button class="btn solid" id="next">Next</button></div>`);
+  const mn = $("#mn");
+  mn.oninput = () => { S.mnemonic = mn.value; save(); };
+  app.onclick = (e) => {
+    const b = e.target.closest(".option"); if (!b) return;
+    const m = S.mnemonics.filter((x) => x.mnemonic)[b.dataset.i];
+    // The values stay the same; only the order follows the mnemonic.
+    if (m.order.length === 5 && m.order.every((v) => S.values.includes(v))) S.values = m.order.slice();
+    S.mnemonic = m.mnemonic; save(); render();
+  };
+  $("#more").onclick = () => { S.avoid = [...S.avoid, ...S.mnemonics.map((m) => m.mnemonic).filter(Boolean)].slice(-9); S.mnemonics = []; render(); };
+  $("#back").onclick = () => go("missed");
+  $("#next").onclick = () => { S.mnemonic = mn.value.trim(); S.qi = STORIES; go("q"); };
+}
+
+// ---------- mission ----------
+function mission() {
+  show(`<p class="kicker">Your mission</p>
+    <h1>To ____ so that ____</h1>
+    <p class="lead">The line at the center of your compass. Not a job. The thread through your whole life.</p>
+    <div id="opts">${S.missionOptions.length ? "" : thinking("The guide is drafting two versions from everything you told it…")}</div>
+    <div id="msg"></div>
+    <label class="f" for="mi">Your mission, in your words</label>
+    <textarea id="mi" class="short" maxlength="200" placeholder="To … so that …">${esc(S.mission)}</textarea>
+    <p class="need" id="need"></p>
+    <div class="row"><button class="link" id="back">Back</button><button class="link" id="more">Try two more</button><span class="spacer"></span><button class="btn solid" id="next">Next</button></div>`);
+  const mi = $("#mi");
+  mi.oninput = () => { S.mission = mi.value; save(); };
+  $("#back").onclick = () => { S.qi = QS.length - 1; go("q"); };
+  $("#next").onclick = () => {
+    if (!mi.value.trim()) { $("#need").textContent = "Write your mission, even a rough one. You can change it later."; mi.focus(); return; }
+    S.mission = mi.value.trim(); S.pi = 0; go("pie");
+  };
+  $("#more").onclick = () => { if (busy) return; S.missionPrev = [...S.missionPrev, ...S.missionOptions].slice(-6); S.missionOptions = []; render(); };
+  const draw = () => {
+    $("#opts").innerHTML = `<p class="meta" style="margin-top:20px">Two starting points. Tap the closest, then make it yours.</p><div class="options">${S.missionOptions.map((o, i) => `<button class="option" data-i="${i}">${esc(o)}</button>`).join("")}</div>`;
+    $("#opts").onclick = (e) => { const b = e.target.closest(".option"); if (!b) return; mi.value = S.missionOptions[b.dataset.i]; S.mission = mi.value; save(); mi.focus(); };
+  };
+  if (S.missionOptions.length) return draw();
+  if (busy) return; busy = true;
+  ask("mission", { answers: answersFor(), values: S.values, previous: S.missionPrev })
+    .then((r) => { busy = false; S.missionOptions = r.options || []; save(); if (S.step === "mission") draw(); })
+    .catch((e) => { busy = false; if (S.step === "mission") $("#opts").innerHTML = `<p class="err">${esc(errText(e))} You can still write your own below.</p>`; });
+}
+
+// ---------- the seven slices, one at a time ----------
+function pie() {
+  if (S.pi >= DOMAIN_ORDER.length) { S.reviewNote = null; return go("review"); }
+  const d = DOMAIN_ORDER[S.pi], D = DOMAINS[d], p = S.pies[d] || (S.pies[d] = {});
+  const head = `<p class="kicker">Your seven · ${S.pi + 1} of 7</p>
+    <div class="nudge"><img class="art ink" src="assets/c_${d.toLowerCase()}.jpg" alt="Ben’s ${esc(d)} slice from the book">
+    <div><h1 style="margin-bottom:6px">${esc(d)}</h1><p class="kicker">${esc(D.title)}</p><p class="lead" style="font-style:italic">${esc(D.stand)}</p></div></div>`;
+  const others = () => piesList().filter((x) => x.domain !== d && x.sentence);
+  const draft = (extra = {}) => ask("pie", { answers: answersFor(), values: S.values, mission: S.mission, pies: others(), domain: d, question: p.question, answer: p.answer, ...extra });
+
+  if (!p.draft && p.kind !== "question") {
+    show(`${head}${thinking("Drafting a sentence from what you told me…")}<div id="msg"></div>`, true);
+    load(async () => { const r = await draft(); p.kind = r.kind; if (r.kind === "question") p.question = r.text; else p.draft = p.sentence = r.text; p.care = r.care || ""; },
+      ["Write this one myself", () => { p.draft = " "; p.sentence = ""; render(); }]);
+    return;
+  }
+  if (p.kind === "question" && !p.draft) {
+    show(`${head}<p class="meta">You haven’t said much about this one yet. One question first.</p>
+      <p class="sub-q">${esc(p.question)}</p>
+      <textarea id="an" class="short" autofocus placeholder="A sentence or two is plenty.">${esc(p.answer || "")}</textarea>
+      <div id="msg"></div>
+      <div class="row"><button class="link" id="back">Back</button><span class="spacer"></span><button class="link" id="self">Write it myself</button><button class="btn solid" id="go">Draft it</button></div>`, true);
+    $("#back").onclick = back;
+    $("#self").onclick = () => { p.draft = " "; p.sentence = ""; render(); };
+    $("#go").onclick = () => {
+      const t = $("#an").value.trim(); if (!t) { $("#msg").innerHTML = `<p class="err">Write a little, or write the sentence yourself.</p>`; return; }
+      p.answer = t; save(); $("#msg").innerHTML = thinking("Drafting…");
+      load(async () => { const r = await draft(); p.kind = "sentence"; p.draft = p.sentence = r.text; p.care = r.care || ""; });
+    };
+    return;
+  }
   show(`${head}
-    <div class="p2"><h3>${esc(b.phrase)}</h3><p class="m">${esc(b.meaning)}</p>
-    <p class="lead" style="margin-top:18px">Here’s an option for this bearing. Does it feel right?</p>
-    ${care(b.p2care)}
-    <div class="lists">
-      <div><h4>How I know I’ve drifted</h4>${pad(b.drift).map((x, i) => `<input type="text" data-l="drift" data-i="${i}" value="${esc(x)}" placeholder="${i ? "Optional" : "A question you can check in a moment"}">`).join("")}</div>
-      <div><h4>How I get back on course</h4>${pad(b.back).map((x, i) => `<input type="text" data-l="back" data-i="${i}" value="${esc(x)}" placeholder="${i ? "Optional" : "Something you can do this week"}">`).join("")}</div>
-    </div>
-    <p class="meta">Edit any line directly, or tell the guide what to change.</p>
-    <div class="quick no-print">
+    ${care(p.care)}
+    <label class="f" for="se">${p.draft.trim() ? "A first draft. Does it feel right?" : "Your sentence"}</label>
+    <textarea id="se" class="short" maxlength="220" placeholder="One sentence. How you live your values here.">${esc(p.sentence || "")}</textarea>
+    <p class="meta">Edit it right here, or ask for another draft.</p>
+    <div class="quick">
       <button class="btn solid" id="ok">Feels right</button>
-      <button class="btn" id="tweak">Tweak it</button>
+      <button class="btn" id="tweak">Change it</button>
       <button class="btn" id="notme">Not me</button>
     </div>
-    <div id="tw" hidden><label class="f" for="fb">What would you change?</label><textarea id="fb" class="short" placeholder="e.g. Less about work. More about my kids."></textarea>
+    <div id="tw" hidden><label class="f" for="fb">What would you change?</label><textarea id="fb" class="short" placeholder="e.g. Shorter. Less about work."></textarea>
       <div class="row"><button class="btn solid" id="redo">Redraft it</button></div></div>
-    <div class="row"><button class="link" id="back">Back</button></div></div>`);
-  app.oninput = (e) => { const t = e.target; if (!t.dataset.l) return; const arr = pad(b[t.dataset.l]); arr[t.dataset.i] = t.value; b[t.dataset.l] = arr; save(); };
-  const redraft = (feedback) => { b.previous = { drift: b.drift, back: b.back }; b.feedback = feedback; b.drift = null; b.back = null; app.oninput = null; render(); };
-  $("#ok").onclick = () => {
-    b.drift = b.drift.map((x) => x.trim()).filter(Boolean); b.back = b.back.map((x) => x.trim()).filter(Boolean);
-    delete b.previous; delete b.feedback; app.oninput = null; S.p2i++; go("page2");
+    <div id="msg"></div>
+    <div class="row"><button class="link" id="back">Back</button><span class="spacer"></span><button class="link" id="blank">Leave it blank for now</button></div>`, true);
+  const se = $("#se");
+  se.oninput = () => { p.sentence = se.value; save(); };
+  const redraft = (feedback) => {
+    p.sentence = se.value; save(); $("#msg").innerHTML = thinking("Redrafting…");
+    load(async () => { const r = await draft({ previous: p.sentence || p.draft, feedback }); if (r.kind === "question") { p.kind = "question"; p.question = r.text; p.draft = ""; } else { p.draft = p.sentence = r.text; } p.care = r.care || ""; });
   };
+  $("#ok").onclick = () => { if (!se.value.trim()) { $("#msg").innerHTML = `<p class="err">Write a sentence, or leave it blank for now.</p>`; return; } p.sentence = se.value.trim(); S.pi++; go("pie"); };
   $("#tweak").onclick = () => { $("#tw").hidden = false; $("#fb").focus(); };
   $("#redo").onclick = () => { const f = $("#fb").value.trim(); if (f) redraft(f); };
   $("#notme").onclick = () => redraft("Not me. Try a clearly different angle.");
-  $("#back").onclick = () => { app.oninput = null; if (S.p2i > 0) { S.p2i--; go("page2"); } else go("purpose"); };
+  $("#blank").onclick = () => { p.sentence = ""; S.pi++; go("pie"); };
+  $("#back").onclick = back;
+  function back() { if (S.pi > 0) { S.pi--; go("pie"); } else go("mission"); }
 }
 
 // ---------- the wheel ----------
-function wheel(purposeText, bearings) {
-  const C = 400, R = 386, Rin = 214, Rb = 152, N = bearings.length, per = (2 * Math.PI) / N, a0 = -Math.PI / 2 - per / 2;
+// The axis-aligned box inside one wedge of the ring (centered on angle a) that lets this text be largest.
+// Rough type estimate: an italic character is about 0.42em wide; the name and ornament take about 2.4em.
+function fitBox(a, per, Rin, R, pad, chars = 80, name = 10) {
+  const inside = (dx, dy) => {
+    const r = Math.hypot(dx, dy);
+    if (r < Rin + pad || r > R - pad) return false;
+    let d = Math.atan2(dy, dx) - a; d = Math.atan2(Math.sin(d), Math.cos(d));
+    const room = per / 2 - Math.abs(d);
+    return room > 0 && r * Math.sin(room) >= pad;
+  };
+  const fits = (cx, cy, w, h) => {
+    for (let i = 0; i <= 6; i++) {
+      const t = i / 6, x = cx - w / 2 + w * t, y = cy - h / 2 + h * t;
+      if (!inside(x, cy - h / 2) || !inside(x, cy + h / 2) || !inside(cx - w / 2, y) || !inside(cx + w / 2, y)) return false;
+    }
+    return true;
+  };
+  let best = { s: 0 };
+  for (let f = 0.3; f <= 0.71; f += 0.05) {
+    const rc = Rin + (R - Rin) * f, cx = rc * Math.cos(a), cy = rc * Math.sin(a);
+    for (let w = (R - Rin) * 0.4; w <= (R - Rin) * 2; w += (R - Rin) / 40) {
+      let lo = 0, hi = (R - Rin) * 1.6;
+      for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (fits(cx, cy, w, m)) lo = m; else hi = m; }
+      const h = lo;
+      if (!h) continue;
+      let fs = 40;
+      for (; fs > 4; fs -= 0.25) { const per1 = Math.max(1, Math.floor(w / (0.42 * fs))); if (name * 0.8 * fs <= w && 2.4 * fs + Math.ceil(chars / per1 + 0.3) * 1.2 * fs <= h) break; }
+      if (fs > best.s) best = { s: fs, dx: cx, dy: cy, w, h };
+    }
+  }
+  return best;
+}
+function wheel() {
+  const pies = piesList();
+  const C = 400, R = 386, Rin = 232, Rb = 200, N = 7, per = (2 * Math.PI) / N, a0 = -Math.PI / 2 - per / 2;
   const P = (r, a) => [C + r * Math.cos(a), C + r * Math.sin(a)].map((v) => v.toFixed(1));
   let s = `<svg class="wheel" viewBox="0 0 800 800" role="img" aria-label="My compass wheel"><g fill="none" stroke="#1a1816">`;
   s += `<circle cx="${C}" cy="${C}" r="${R}" stroke-width="3"/><circle cx="${C}" cy="${C}" r="${R - 7}" stroke-width=".8"/>`;
-  s += `<circle cx="${C}" cy="${C}" r="${Rin}" stroke-width="2"/><circle cx="${C}" cy="${C}" r="${Rin - 6}" stroke-width=".8"/>`;
-  s += `<circle cx="${C}" cy="${C}" r="${Rb}" stroke-width="2"/><circle cx="${C}" cy="${C}" r="${Rb - 5}" stroke-width=".6" stroke-dasharray="1.5 3"/>`;
-  for (let k = 0; k < 72; k++) { const a = (k * Math.PI) / 36, [x1, y1] = P(Rb + 3, a), [x2, y2] = P(Rb + (k % 6 ? 8 : 14), a); s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-width="${k % 6 ? .6 : 1.2}"/>`; }
+  s += `<circle cx="${C}" cy="${C}" r="${Rin}" stroke-width="2"/><circle cx="${C}" cy="${C}" r="${Rin - 5}" stroke-width=".8"/>`;
+  s += `<circle cx="${C}" cy="${C}" r="${Rb}" stroke-width="1.8"/><circle cx="${C}" cy="${C}" r="${Rb - 4}" stroke-width=".6" stroke-dasharray="1.5 3"/>`;
   for (let k = 0; k < N; k++) {
     const a = a0 + k * per, off = 0.0085;
     for (const d of [-off, off]) { const [x1, y1] = P(Rin, a + d * (R / Rin) * 0.6), [x2, y2] = P(R - 7, a + d * 0.6); s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke-width="1.3"/>`; }
   }
   s += `</g>`;
-  // the band: the book's pattern
-  s += `<defs><path id="bandTop" d="M ${C - 177} ${C} A 177 177 0 0 1 ${C + 177} ${C}"/><path id="bandBot" d="M ${C - 191} ${C} A 191 191 0 0 0 ${C + 191} ${C}"/></defs>`;
-  const bandText = (id, t) => `<text font-family="Cormorant Garamond, serif" font-size="19" font-weight="600" letter-spacing="5" fill="#1a1816"><textPath href="#${id}" startOffset="50%" text-anchor="middle">${t}</textPath></text>`;
-  s += bandText("bandTop", "BUILD · DRIFT · NOTICE · RETURN") + bandText("bandBot", "MY COMPASS");
-  // center
-  const cw = 196;
-  s += `<foreignObject x="${C - cw / 2}" y="${C - cw / 2}" width="${cw}" height="${cw}"><div xmlns="http://www.w3.org/1999/xhtml" class="pur" style="font-size:${purposeText.length > 70 ? 19 : purposeText.length > 40 ? 22 : 26}px">${esc(purposeText)}</div></foreignObject>`;
-  // slices
-  // Each label box is axis-aligned inside a rotated wedge: wide at top and bottom, narrower at the sides.
-  const rm = (Rin + R) / 2 + 2, depth = (R - Rin) * 0.8;
-  const chord = Math.min(2 * rm * Math.sin(per / 2) * 0.72, 220);
-  const fs = N <= 4 ? 17 : N <= 6 ? 15.5 : 14;
-  bearings.forEach((b, k) => {
-    const a = a0 + (k + 0.5) * per, [x, y] = P(rm, a);
-    const c2 = Math.cos(a) ** 2, s2 = Math.sin(a) ** 2;
-    const w = chord * s2 + Math.min(depth, chord) * c2, h = depth * s2 + Math.max(depth, Math.min(chord, 190)) * c2;
-    s += `<foreignObject x="${(x - w / 2).toFixed(1)}" y="${(y - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}"><div xmlns="http://www.w3.org/1999/xhtml" class="slice" style="font-size:${fs}px"><div class="num">${k + 1}.</div><div class="ph">${esc(b.phrase)}</div><div class="orn"></div><div class="mn">${esc(b.meaning)}</div></div></foreignObject>`;
+  const bm = (Rb + Rin) / 2;
+  s += `<defs><path id="bandTop" d="M ${C - bm + 5} ${C} A ${bm - 5} ${bm - 5} 0 0 1 ${C + bm - 5} ${C}"/><path id="bandBot" d="M ${C - bm - 5} ${C} A ${bm + 5} ${bm + 5} 0 0 0 ${C + bm + 5} ${C}"/></defs>`;
+  const bandText = (id, t) => `<text font-family="Cormorant Garamond, serif" font-size="15" font-weight="600" letter-spacing="4" fill="#1a1816"><textPath href="#${id}" startOffset="50%" text-anchor="middle">${t}</textPath></text>`;
+  s += bandText("bandTop", "BUILD · DRIFT · NOTICE · RETURN") + bandText("bandBot", "A FIRST DRAFT");
+  // center: mission, values, mnemonic
+  const cw = 300, ch = 230, len = S.mission.length;
+  s += `<foreignObject x="${C - cw / 2}" y="${C - ch / 2}" width="${cw}" height="${ch}"><div xmlns="http://www.w3.org/1999/xhtml" class="mid" style="font-size:${len > 130 ? 17 : len > 90 ? 19 : len > 50 ? 22 : 25}px">
+    <div class="mis">${esc(S.mission)}</div><div class="orn"></div>
+    <div class="vals">${S.values.map(esc).join(" · ")}</div>${S.mnemonic ? `<div class="mnem">${esc(S.mnemonic)}</div>` : ""}</div></foreignObject>`;
+  // slices: the biggest box that fits each wedge; fitText() shrinks the type after drawing if needed
+  pies.forEach((p, k) => {
+    const a = a0 + (k + 0.5) * per, B = fitBox(a, per, Rin, R - 7, 9, p.sentence.length, p.domain.length), x = C + B.dx, y = C + B.dy;
+    s += `<foreignObject x="${(x - B.w / 2).toFixed(1)}" y="${(y - B.h / 2).toFixed(1)}" width="${B.w.toFixed(1)}" height="${B.h.toFixed(1)}"><div xmlns="http://www.w3.org/1999/xhtml" class="slice" style="font-size:16px"><div class="dn">${esc(p.domain)}</div><div class="orn"></div><div class="mn">${esc(p.sentence)}</div></div></foreignObject>`;
   });
   return s + `</svg>`;
 }
 
-// ---------- review + send ----------
+// ---------- review: one honest pushback, every line editable, then send ----------
+function fitText(root) {
+  root.querySelectorAll(".wheel .slice, .wheel .mid").forEach((el) => {
+    let fs = parseFloat(el.style.fontSize) || 16;
+    const box = el.parentNode.getAttribute("height");
+    const bw = +el.parentNode.getAttribute("width");
+    while ((el.scrollHeight > +box + 0.5 || el.scrollWidth > bw + 0.5) && fs > 7) { fs -= 0.5; el.style.fontSize = fs + "px"; }
+  });
+}
 function review() {
-  const list = kept(), F = S.send;
+  const F = S.send;
   const today = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
-  show(`<div class="no-print"><p class="kicker">Your compass</p><h1>Here it is</h1>
-    <p class="lead">Two pages. The wheel you steer by, and what to do when you drift. Print it, keep it, change it as you go.</p>
-    <div class="row"><button class="btn" id="print">Download PDF</button><button class="link" id="edit">Go back and edit</button></div></div>
-    <div class="sheets">
-      <section class="sheet"><div class="head"><h2>My Compass</h2><span>${F.name ? esc(F.name) + " · " : ""}${today}</span></div>${wheel(S.purpose, list)}
-        <p class="foot2">The Bear Essentials · bearfeldman.com · Every bear needs a compass.</p></section>
-      <section class="sheet p2sheet"><div class="head"><h2>When I Drift</h2><span>${esc(S.purpose)}</span></div>
-        ${list.map((b, i) => `<div class="b"><div><h3>${i + 1}. ${esc(b.phrase)}</h3><div class="mm">${esc(b.meaning)}</div></div>
-          <div><h4>How I know I’ve drifted</h4><ul>${(b.drift || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
-          <div><h4>How I get back on course</h4><ul>${(b.back || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div></div>`).join("")}
-        <p class="foot2">You do not graduate from them. You return to them.</p></section>
+  const N = S.reviewNote;
+  show(`<div class="no-print"><p class="kicker">Your compass · first draft</p><h1>Here it is</h1>
+    <p class="lead">One page. Your mission and values at the center, the seven parts of your life around them. Change anything below. It updates as you type.</p></div>
+    <section class="sheet"><div class="head"><h2>My Compass</h2><span>First draft · ${F.name ? esc(F.name) + " · " : ""}${today}</span></div><div id="wheel">${wheel()}</div>
+      <p class="foot2">This is a first draft. Live with it. Notice what’s off. Change it.</p></section>
+    <div class="no-print">
+      <div id="note">${N ? (N.note ? `<div class="push"><p class="kicker">One honest pushback from the guide${N.target ? ` · ${esc(N.target)}` : ""}</p><p>${esc(N.note)}</p></div>` : "") : thinking("The guide is reading the whole compass once more…")}</div>
+      <div class="edit">
+        <label class="f" for="e-mission">Mission</label><textarea id="e-mission" class="short" data-k="mission" maxlength="200">${esc(S.mission)}</textarea>
+        <label class="f">Values</label><div class="two5">${S.values.map((v, i) => `<input type="text" data-val="${i}" maxlength="30" value="${esc(v)}">`).join("")}</div>
+        <label class="f" for="e-mn">Mnemonic</label><input type="text" id="e-mn" data-k="mnemonic" maxlength="80" value="${esc(S.mnemonic)}">
+        ${DOMAIN_ORDER.map((d) => `<label class="f" for="e-${d}">${esc(d)}</label><textarea id="e-${d}" class="line" data-pie="${d}" maxlength="220">${esc(S.pies[d]?.sentence || "")}</textarea>`).join("")}
+      </div>
+      <div class="row"><button class="btn" id="print">Download PDF</button><button class="link" id="edit">Go back through the seven</button></div>
     </div>
     <section class="send no-print" id="send">
       <h2>Send it to Ben</h2>
@@ -493,28 +555,41 @@ function review() {
       <label class="f" for="ch">Your charity</label><input type="text" id="ch" value="${esc(F.charity)}" placeholder="e.g. your local food bank">
       <label class="check"><input type="checkbox" id="c1" ${F.consent_reply ? "checked" : ""}><span>Ben may write back to me.</span></label>
       <label class="check"><input type="checkbox" id="c2" ${F.consent_use ? "checked" : ""}><span>Ben may use my compass, without my name, in future writing.</span></label>
-      <label class="check"><input type="checkbox" id="c3" ${F.share_answers ? "checked" : ""}><span>Include my answers to the seven questions. It helps Ben write back to the real you.</span></label>
+      <label class="check"><input type="checkbox" id="c3" ${F.share_answers ? "checked" : ""}><span>Include my answers to the questions. It helps Ben write back to the real you.</span></label>
       <label class="f" for="fbk">Beta tester? Tell Ben how this felt. What worked, what felt off, where you got stuck.</label>
       <textarea id="fbk" class="short">${esc(F.feedback)}</textarea>
       <div id="msg"></div>
       <div class="row"><button class="btn solid" id="go">Send my compass to Ben</button></div>
       <p class="privacy"><b>A plain promise.</b> Your compass goes to Ben and is stored so he can read it and write back. It is never sold or shared. Nothing is used in his writing unless you checked the box, and then never with your name. The guide that helped you is Claude, an AI from Anthropic; your answers pass through it to draft suggestions. Until you press send, your words stay in this browser. Want something deleted? Email ben@bearfeldman.com.</p>
     </section>`, true);
-  const bind = (id, k, prop = "value") => { const el = $(id); el.oninput = el.onchange = () => { F[k] = el[prop]; save(); }; };
+
+  // live edits redraw the wheel
+  let t = null;
+  app.oninput = (e) => {
+    const el = e.target;
+    if (el.dataset.k) S[el.dataset.k] = el.value;
+    else if (el.dataset.val) S.values[+el.dataset.val] = el.value;
+    else if (el.dataset.pie) (S.pies[el.dataset.pie] ||= {}).sentence = el.value;
+    else return;
+    save(); clearTimeout(t); t = setTimeout(() => { $("#wheel").innerHTML = wheel(); fitText($("#wheel")); }, 150);
+  };
+  const bind = (id, k, prop = "value") => { const el = $(id); el.oninput = el.onchange = (e) => { e.stopPropagation(); F[k] = el[prop]; save(); }; };
   bind("#nm", "name"); bind("#em", "email"); bind("#ch", "charity"); bind("#fbk", "feedback");
   bind("#c1", "consent_reply", "checked"); bind("#c2", "consent_use", "checked"); bind("#c3", "share_answers", "checked");
+  fitText($("#wheel"));
   if (window.compassPDFPreload) window.compassPDFPreload();
-  const pdfData = () => ({ name: F.name.trim(), date: today, purpose: S.purpose, bearings: list.map((b) => ({ phrase: b.phrase, meaning: b.meaning, drift: b.drift || [], back: b.back || [] })) });
+  const tidy = () => ({ mission: S.mission.trim(), values: S.values.map((v) => v.trim()).filter(Boolean), mnemonic: S.mnemonic.trim(), pies: piesList() });
+  const pdfData = () => ({ name: F.name.trim(), date: today, ...tidy() });
   $("#print").onclick = async () => {
     try { (await window.compassPDF(pdfData())).save("My Compass.pdf"); }
     catch (e) { console.error(e); window.print(); }
   };
-  $("#edit").onclick = () => { S.p2i = 0; go("own"); };
+  $("#edit").onclick = () => { S.pi = 0; go("pie"); };
   $("#go").onclick = async () => {
     const email = F.email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $("#msg").innerHTML = `<p class="err">Add your email so Ben can write back.</p>`; $("#em").focus(); return; }
     if (busy) return; busy = true; $("#go").disabled = true; $("#msg").innerHTML = thinking("Sending…");
-    const payload = { ...F, email, compass: { purpose: S.purpose, bearings: list.map((b) => ({ phrase: b.phrase, meaning: b.meaning, domains: b.domains || [], drift: b.drift || [], back: b.back || [], suggested: b.suggested || "" })) }, answers: F.share_answers ? answersFor() : null };
+    const payload = { ...F, email, compass: tidy(), answers: F.share_answers ? answersFor() : null };
     try {
       try { payload.pdf = (await window.compassPDF(pdfData())).output("datauristring").split(",")[1]; }
       catch (e) { console.error("PDF", e); }
@@ -529,17 +604,25 @@ function review() {
       busy = false; go("sent");
     } catch (e) {
       busy = false; $("#go").disabled = false;
-      $("#msg").innerHTML = `<p class="err">${esc(errText(e))} If it keeps failing, print it to PDF and email it to ben@bearfeldman.com.</p>`;
+      $("#msg").innerHTML = `<p class="err">${esc(errText(e))} If it keeps failing, download the PDF and email it to ben@bearfeldman.com.</p>`;
     }
   };
+
+  if (N) return;
+  if (busy) return; busy = true;
+  ask("review", { answers: answersFor(), ...tidy() })
+    .then((r) => { busy = false; S.reviewNote = r; save(); if (S.step === "review") $("#note").innerHTML = r.note ? `<div class="push"><p class="kicker">One honest pushback from the guide${r.target ? ` · ${esc(r.target)}` : ""}</p><p>${esc(r.note)}</p></div>` : ""; })
+    .catch(() => { busy = false; if (S.step === "review") $("#note").innerHTML = ""; });
 }
 
+// ---------- the end (first-draft framing: Claude's draft wording for Ben to rewrite) ----------
 function sent() {
   show(`<div class="center"><img class="art ink hero-art" src="assets/rose.webp" alt="">
     <h1>It’s on its way</h1>
     <p class="lead">Thank you. Ben reads every one.</p>
-    ${S.lastSend?.copied ? `<p>A copy is on its way to ${esc(S.send.email)}.</p>` : `<p>Print it or save it as a PDF from the compass page to keep your own copy.</p>`}
-    <p>Keep your compass somewhere you’ll see it. Check it when something feels off. You do not graduate from it. You return to it.</p>
+    ${S.lastSend?.copied ? `<p>A copy is on its way to ${esc(S.send.email)}, with the PDF.</p>` : `<p>Download the PDF from your compass page to keep your own copy.</p>`}
+    <p>Remember, this is a first draft. Print it. Put it somewhere you’ll see it. Live with it for a few weeks. When a line feels off, that’s the compass working. Come back and change it.</p>
+    <p class="meta">You do not graduate from it. You return to it.</p>
     <div class="row" style="justify-content:center"><button class="btn" id="see">See my compass again</button><button class="link" id="restart">Start a new one</button></div></div>`);
   $("#see").onclick = () => go("review");
   $("#restart").onclick = restart;
@@ -547,18 +630,24 @@ function sent() {
 
 // ---------- preview mode: placeholder replies so the page can be walked without the server ----------
 function mock(task, d) {
-  const pick = (k) => (d.answers?.[k]?.text || "").split(/[.!?\n]/)[0].trim().slice(0, 60);
   switch (task) {
-    case "followup": return { followup: d.text.length < 160 ? "What did that feel like in your body, right in that moment?" : "", care: "" };
-    case "propose": case "revise": return { care: "", bearings: [
-      { phrase: "Build it from scratch", meaning: "I come alive when I make something real with my own hands.", domains: ["Purpose", "Vitality"], drawn_from: pick("alive") || "the basement" },
-      { phrase: "Tell it straight", meaning: "The true story is enough. I don't need to make myself bigger.", domains: ["Integrity"], drawn_from: pick("hollow") || "the prince" },
-      { phrase: "Gather the crew", meaning: "I'm at my best pulling people into something worth doing.", domains: ["Connection", "Contribution"], drawn_from: pick("thanks") || "organizing" },
-      { phrase: "Outside before noon", meaning: "Moving in the woods keeps my head clear and my body honest.", domains: ["Vitality"], drawn_from: pick("tuesday") || "my Tuesday" },
-      ...(task === "revise" ? [{ phrase: "Lead with heart", meaning: "Responsibility comes easy. Compassion is the work.", domains: ["Contribution"], drawn_from: d.missed.slice(0, 60) }] : []) ] };
-    case "domain": return { care: "", bearing: { phrase: d.domain === "Joy" ? "Catch the joy" : "Build on what remains", meaning: d.domain === "Joy" ? "Notice the good moments and write them down before they slip." : "When things fall apart, start with what still works.", domains: [d.domain], drawn_from: "" } };
-    case "purpose": return { care: "", options: ["Build things that bring people together outdoors.", "Live wide awake and bring my people with me.", "Leave every trail a little better than I found it."] };
-    case "page2": return { care: "", drift: d.feedback ? ["Have I made anything with my hands this month?", "Am I talking about projects instead of starting them?"] : ["Am I building something I chose?", "When did I last lose track of time making something?", "Am I waiting to be ready?"], back: ["Pick one small project and start it this week.", "Block a Saturday morning for the shop.", "Call a friend to help me build it."] };
+    case "followup": return { followup: d.text.length < 160 ? "What did that feel like, right in that moment?" : "", care: "" };
+    case "values": return { care: "", heard: "You come alive when you start something with other people. You can’t stand people who hoard the credit.", offers: [
+      ["Courage", "You keep starting things that might not work."], ["Initiative", "You’re the one who organizes the trip."], ["Connection", "The friends are what you’d miss most."],
+      ["Growth", "Bad leaders anger you because people stop growing."], ["Generosity", "You wish you had given the credit away."], ["Humility", "The hollow story was about taking too much."],
+      ["Curiosity", "New places and new ideas light you up."], ["Nature", "Your best days happen outside."], ["Intention", "You want to choose, not drift."], ["Enthusiasm", "You get excited and pull others in."],
+    ].map(([value, why]) => ({ value, why })) };
+    case "missed": return { care: "", reply: "That one runs quietly under a lot of what you wrote.", offers: [{ value: "Playfulness", why: "The banter shows up all through your Tuesday." }] };
+    case "mnemonic": return { care: "", options: [{ order: d.values, mnemonic: d.values.map((v) => v[0]).join("") + " (a sentence goes here)" }, { order: [...d.values].reverse(), mnemonic: "Grizzlies Eat Ice Cream Cones" }] };
+    case "mission": return { care: "", options: ["To start things worth doing, together, so that we all grow in ways none of us would alone.", "To gather people for something new so that we leave more alive than we came."] };
+    case "pie":
+      if (d.domain === "Resilience" && !d.answer) return { care: "", kind: "question", text: "When things fall apart, what gets you back up?" };
+      return { care: "", kind: "sentence", text: d.feedback ? `A different angle on ${d.domain.toLowerCase()}, plainer this time.` : {
+        Purpose: "I choose my next mountain even when it might not work out.", Integrity: "When something in me feels off, I stop and set it right.",
+        Vitality: "I get outside, keep moving and say yes to new things.", Connection: "I make time every day for the people I love and respect.",
+        Contribution: "I help people do what they didn’t think they could, and I give them the credit.", Resilience: "When things fall apart, I lean on my people and get moving.",
+        Joy: "I seek fresh air, new experiences and plenty of banter." }[d.domain] };
+    case "review": return { care: "", target: "Vitality", note: "Your stories put people at the center of your best days. This line is all about you alone." };
   }
 }
 

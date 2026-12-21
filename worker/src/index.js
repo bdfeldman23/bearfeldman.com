@@ -105,25 +105,35 @@ async function guide(env, task, data) {
 function tidy(task, o) {
   const s = (x) => (typeof x === "string" ? x.trim() : "");
   const arr = (x, n) => (Array.isArray(x) ? x.map(s).filter(Boolean).slice(0, n) : []);
-  const bearing = (b = {}) => ({
-    phrase: s(b.phrase),
-    meaning: s(b.meaning),
-    domains: arr(b.domains, 2).filter((d) => DOMAINS.includes(d)),
-    drawn_from: s(b.drawn_from),
-  });
+  const offers = (x, n) => {
+    const seen = new Set();
+    return (Array.isArray(x) ? x : [])
+      .map((v) => ({ value: s(v?.value), why: s(v?.why) }))
+      .filter((v) => v.value && !seen.has(v.value.toLowerCase()) && seen.add(v.value.toLowerCase()))
+      .slice(0, n);
+  };
   const care = s(o.care);
   switch (task) {
     case "followup":
       return { followup: s(o.followup), care };
-    case "propose":
-    case "revise":
-      return { bearings: (o.bearings || []).map(bearing).filter((b) => b.phrase).slice(0, 6), care };
-    case "domain":
-      return { bearing: bearing(o.bearing), care };
-    case "purpose":
-      return { options: arr(o.options, 3), care };
-    case "page2":
-      return { drift: arr(o.drift, 3), back: arr(o.back, 3), care };
+    case "values":
+      return { heard: s(o.heard), offers: offers(o.offers, 12), care };
+    case "missed":
+      return { reply: s(o.reply), offers: offers(o.offers, 3), care };
+    case "mnemonic":
+      return {
+        options: (Array.isArray(o.options) ? o.options : [])
+          .map((x) => ({ order: arr(x?.order, 5), mnemonic: s(x?.mnemonic) }))
+          .filter((x) => x.mnemonic && x.order.length === 5)
+          .slice(0, 3),
+        care,
+      };
+    case "mission":
+      return { options: arr(o.options, 2), care };
+    case "pie":
+      return { kind: o.kind === "question" ? "question" : "sentence", text: s(o.text), care };
+    case "review":
+      return { target: s(o.target), note: s(o.note), care };
   }
   return o;
 }
@@ -132,21 +142,26 @@ async function send(env, b, pdf) {
   const email = String(b.email || "").trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "email" };
   const c = b.compass || {};
-  const bearings = (c.bearings || []).slice(0, 8);
-  if (bearings.length < 1) return { error: "empty" };
+  const str = (x) => String(x ?? "").trim();
+  const values = (Array.isArray(c.values) ? c.values : []).map(str).filter(Boolean).slice(0, 5);
+  const pies = (Array.isArray(c.pies) ? c.pies : [])
+    .map((p) => ({ domain: str(p?.domain), sentence: str(p?.sentence) }))
+    .filter((p) => DOMAINS.includes(p.domain))
+    .slice(0, 7);
+  if (!str(c.mission) && !values.length) return { error: "empty" };
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  const compass = { purpose: c.purpose || "", bearings, version: 1, date: now };
+  const compass = { mission: str(c.mission), values, mnemonic: str(c.mnemonic), pies, version: 2, date: now };
   const answers = b.share_answers ? b.answers || {} : null;
 
   if (env.DB) {
     await env.DB.prepare(
       `INSERT INTO compasses (id, created_at, version, name, email, charity, consent_reply, consent_use, share_answers, purpose, compass_json, answers_json, feedback)
-       VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, 2, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       id, now, b.name || null, email, b.charity || null,
       b.consent_reply ? 1 : 0, b.consent_use ? 1 : 0, b.share_answers ? 1 : 0,
-      compass.purpose, JSON.stringify(compass), answers ? JSON.stringify(answers) : null, b.feedback || null
+      compass.mission, JSON.stringify(compass), answers ? JSON.stringify(answers) : null, b.feedback || null
     ).run();
   }
 
@@ -190,20 +205,25 @@ async function send(env, b, pdf) {
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+// One block of the compass as email HTML, shared by Ben's letter and the reader's copy.
+function compassHtml(compass) {
+  let h = `<p style="font-size:13px;letter-spacing:.12em;color:#5b544c;margin:0">MY COMPASS · FIRST DRAFT</p>`;
+  h += `<h2 style="font-weight:normal;font-style:italic;margin:6px 0 10px">${esc(compass.mission || "(no mission written)")}</h2>`;
+  if (compass.values.length) h += `<p style="margin:0 0 4px"><b>${compass.values.map(esc).join(" · ")}</b></p>`;
+  if (compass.mnemonic) h += `<p style="margin:0 0 18px;color:#5b544c"><i>${esc(compass.mnemonic)}</i></p>`;
+  for (const p of compass.pies) {
+    h += `<p style="margin:0 0 12px"><span style="font-size:13px;letter-spacing:.1em;color:#5b544c">${esc(p.domain.toUpperCase())}</span><br>${esc(p.sentence || "(left blank)")}</p>`;
+  }
+  return h;
+}
+
 function letter(b, compass, answers) {
   const yes = (v) => (v ? "yes" : "no");
   let h = `<div style="font-family:Georgia,serif;font-size:16px;line-height:1.5;color:#1a1816;max-width:640px">`;
   h += `<p><b>${esc(b.name || "A reader")}</b> &lt;${esc(b.email)}&gt;<br>`;
   h += `May you write back: ${yes(b.consent_reply)} · May you use it anonymously: ${yes(b.consent_use)}`;
   if (b.charity) h += `<br>Charity: ${esc(b.charity)}`;
-  h += `</p><h2 style="font-weight:normal">${esc(compass.purpose || "(no purpose written)")}</h2><ol>`;
-  for (const x of compass.bearings) {
-    h += `<li><b>${esc(x.phrase)}</b> ${esc(x.meaning)}`;
-    if (x.drift?.length) h += `<br><i>When I drift:</i> ${x.drift.map(esc).join(" · ")}`;
-    if (x.back?.length) h += `<br><i>Back on course:</i> ${x.back.map(esc).join(" · ")}`;
-    h += `</li>`;
-  }
-  h += `</ol>`;
+  h += `</p>` + compassHtml(compass);
   if (b.feedback) h += `<p><b>Beta feedback:</b> ${esc(b.feedback)}</p>`;
   if (answers) {
     h += `<hr><p><b>Their answers</b></p>`;
@@ -217,23 +237,16 @@ function letter(b, compass, answers) {
   return h + `</div>`;
 }
 
-// The reader's copy: a short note (draft wording for Ben to rewrite) and both pages as plain text.
+// The reader's copy: a short note (draft wording for Ben to rewrite) and the compass as text.
 function readerCopy(b, compass, hasPdf) {
   const first = String(b.name || "").trim().split(/\s+/)[0];
   let h = `<div style="font-family:Georgia,serif;font-size:17px;line-height:1.55;color:#1a1816;max-width:620px">`;
   h += `<p>${first ? esc(first) + "," : "Hi,"}</p>`;
-  h += `<p>Here is your compass.${hasPdf ? " The PDF is attached." : ""} Print it. Put it somewhere you will see it.</p>`;
-  h += `<p>You will drift. Everyone does. When something feels off, come back to this page.</p>`;
+  h += `<p>Here is your compass.${hasPdf ? " The PDF is attached." : ""} It is a first draft, the start of the work, not the end of it.</p>`;
+  h += `<p>Print it. Put it somewhere you will see it. Live with it for a few weeks. When a line feels off, that is the compass working. Change it.</p>`;
   h += b.consent_reply ? `<p>I read every one. I will write back.</p>` : `<p>Thank you for sending it. I read every one.</p>`;
   h += `<p>Ben</p><hr style="border:0;border-top:1px solid #cfc3b3;margin:28px 0">`;
-  h += `<p style="font-size:13px;letter-spacing:.12em;color:#5b544c;margin:0">MY COMPASS</p>`;
-  h += `<h2 style="font-weight:normal;font-style:italic;margin:6px 0 18px">${esc(compass.purpose)}</h2>`;
-  compass.bearings.forEach((x, i) => {
-    h += `<div style="margin:0 0 18px"><b style="font-size:19px">${i + 1}. ${esc(x.phrase)}</b><br><i style="color:#5b544c">${esc(x.meaning)}</i>`;
-    if (x.drift?.length) h += `<br><span style="font-size:13px;letter-spacing:.08em;color:#5b544c">HOW I KNOW I'VE DRIFTED</span><br>${x.drift.map(esc).join("<br>")}`;
-    if (x.back?.length) h += `<br><span style="font-size:13px;letter-spacing:.08em;color:#5b544c">HOW I GET BACK ON COURSE</span><br>${x.back.map(esc).join("<br>")}`;
-    h += `</div>`;
-  });
-  h += `<p style="font-size:14px;color:#5b544c;font-style:italic">You do not graduate from them. You return to them.<br><a href="https://bearfeldman.com/compass.html" style="color:#2f4a3b">bearfeldman.com</a></p>`;
+  h += compassHtml(compass);
+  h += `<p style="font-size:14px;color:#5b544c;font-style:italic">You do not graduate from it. You return to it.<br><a href="https://bearfeldman.com/compass.html" style="color:#2f4a3b">bearfeldman.com</a></p>`;
   return h + `</div>`;
 }
