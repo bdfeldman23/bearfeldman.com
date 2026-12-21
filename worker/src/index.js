@@ -146,7 +146,7 @@ async function send(env, b) {
     ).run();
   }
 
-  let emailed = false;
+  let emailed = false, email_error = env.RESEND_API_KEY ? "" : "no RESEND_API_KEY";
   if (env.RESEND_API_KEY) {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -160,9 +160,10 @@ async function send(env, b) {
       }),
     });
     emailed = r.ok;
-    if (!r.ok) console.error("resend", r.status, await r.text());
+    if (!r.ok) { email_error = `resend ${r.status}: ${(await r.text()).slice(0, 300)}`; console.error(email_error); }
   }
-  return { ok: true, id, emailed };
+  // The compass is saved either way; email_error only helps debug delivery to Ben.
+  return { ok: true, id, emailed, email_error };
 }
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

@@ -516,6 +516,8 @@ function review() {
         const r = await fetch(API_BASE + "/api/send", { method: "POST", headers: { "Content-Type": "application/json", "X-Beta-Code": CODE }, body: JSON.stringify(payload) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok || j.error) throw new Error(j.error || "network");
+        S.lastSend = { at: new Date().toISOString(), emailed: j.emailed, email_error: j.email_error || "" };
+        if (!j.emailed) console.warn("Saved, but the email to Ben did not go out:", j.email_error);
       }
       busy = false; go("sent");
     } catch (e) {
