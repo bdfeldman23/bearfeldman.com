@@ -473,7 +473,7 @@ function review() {
   const today = new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
   show(`<div class="no-print"><p class="kicker">Your compass</p><h1>Here it is</h1>
     <p class="lead">Two pages. The wheel you steer by, and what to do when you drift. Print it, keep it, change it as you go.</p>
-    <div class="row"><button class="btn" id="print">Print or save as PDF</button><button class="link" id="edit">Go back and edit</button></div></div>
+    <div class="row"><button class="btn" id="print">Download PDF</button><button class="link" id="edit">Go back and edit</button></div></div>
     <div class="sheets">
       <section class="sheet"><div class="head"><h2>My Compass</h2><span>${F.name ? esc(F.name) + " · " : ""}${today}</span></div>${wheel(S.purpose, list)}
         <p class="foot2">The Bear Essentials · bearfeldman.com · Every bear needs a compass.</p></section>
@@ -503,7 +503,12 @@ function review() {
   const bind = (id, k, prop = "value") => { const el = $(id); el.oninput = el.onchange = () => { F[k] = el[prop]; save(); }; };
   bind("#nm", "name"); bind("#em", "email"); bind("#ch", "charity"); bind("#fbk", "feedback");
   bind("#c1", "consent_reply", "checked"); bind("#c2", "consent_use", "checked"); bind("#c3", "share_answers", "checked");
-  $("#print").onclick = () => window.print();
+  if (window.compassPDFPreload) window.compassPDFPreload();
+  const pdfData = () => ({ name: F.name.trim(), date: today, purpose: S.purpose, bearings: list.map((b) => ({ phrase: b.phrase, meaning: b.meaning, drift: b.drift || [], back: b.back || [] })) });
+  $("#print").onclick = async () => {
+    try { (await window.compassPDF(pdfData())).save("My Compass.pdf"); }
+    catch (e) { console.error(e); window.print(); }
+  };
   $("#edit").onclick = () => { S.p2i = 0; go("own"); };
   $("#go").onclick = async () => {
     const email = F.email.trim();
@@ -511,6 +516,8 @@ function review() {
     if (busy) return; busy = true; $("#go").disabled = true; $("#msg").innerHTML = thinking("Sending…");
     const payload = { ...F, email, compass: { purpose: S.purpose, bearings: list.map((b) => ({ phrase: b.phrase, meaning: b.meaning, domains: b.domains || [], drift: b.drift || [], back: b.back || [], suggested: b.suggested || "" })) }, answers: F.share_answers ? answersFor() : null };
     try {
+      try { payload.pdf = (await window.compassPDF(pdfData())).output("datauristring").split(",")[1]; }
+      catch (e) { console.error("PDF", e); }
       if (PREVIEW) await new Promise((r) => setTimeout(r, 700));
       else {
         const r = await fetch(API_BASE + "/api/send", { method: "POST", headers: { "Content-Type": "application/json", "X-Beta-Code": CODE }, body: JSON.stringify(payload) });

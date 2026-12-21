@@ -28,9 +28,13 @@ export default {
     if (!allowed.includes(origin)) return json({ error: "origin" }, 403);
     if (!env.BETA_CODE || req.headers.get("X-Beta-Code") !== env.BETA_CODE) return json({ error: "code" }, 401);
 
-    let body;
+    let body, pdf = null;
     try {
-      body = clip(await req.json());
+      const raw = await req.json();
+      // The compass PDF (made in the reader's browser) is the one field allowed to be large.
+      if (typeof raw?.pdf === "string" && raw.pdf.length < 6_000_000 && /^JVBERi0/.test(raw.pdf)) pdf = raw.pdf;
+      if (raw) delete raw.pdf;
+      body = clip(raw);
     } catch {
       return json({ error: "bad_json" }, 400);
     }
@@ -40,7 +44,7 @@ export default {
         if (!(await underLimit(env, req))) return json({ error: "limit" }, 429);
         return json(await guide(env, body.task, body.data || {}));
       }
-      if (path === "/api/send") return json(await send(env, body));
+      if (path === "/api/send") return json(await send(env, body, pdf));
       return json({ error: "not_found" }, 404);
     } catch (e) {
       console.error(e);
@@ -124,7 +128,7 @@ function tidy(task, o) {
   return o;
 }
 
-async function send(env, b) {
+async function send(env, b, pdf) {
   const email = String(b.email || "").trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "email" };
   const c = b.compass || {};
@@ -161,6 +165,7 @@ async function send(env, b) {
       reply_to: b.consent_reply ? email : undefined,
       subject: `A compass from ${b.name || email}`,
       html: letter(b, compass, answers),
+      attachments: pdf ? [{ filename: `Compass - ${(b.name || email).replace(/[^\w @.-]/g, "")}.pdf`, content: pdf }] : undefined,
     });
     emailed = r.ok;
     if (!r.ok) { email_error = `resend ${r.status}: ${(await r.text()).slice(0, 300)}`; console.error(email_error); }
@@ -172,7 +177,8 @@ async function send(env, b) {
         to: [email],
         reply_to: String(env.REPLY_TO || env.BEN_EMAIL || "").trim() || undefined,
         subject: "Your compass",
-        html: readerCopy(b, compass),
+        html: readerCopy(b, compass, !!pdf),
+        attachments: pdf ? [{ filename: "My Compass.pdf", content: pdf }] : undefined,
       });
       copied = c2.ok;
       if (!c2.ok) console.error("reader copy", c2.status, (await c2.text()).slice(0, 300));
@@ -212,11 +218,11 @@ function letter(b, compass, answers) {
 }
 
 // The reader's copy: a short note (draft wording for Ben to rewrite) and both pages as plain text.
-function readerCopy(b, compass) {
+function readerCopy(b, compass, hasPdf) {
   const first = String(b.name || "").trim().split(/\s+/)[0];
   let h = `<div style="font-family:Georgia,serif;font-size:17px;line-height:1.55;color:#1a1816;max-width:620px">`;
   h += `<p>${first ? esc(first) + "," : "Hi,"}</p>`;
-  h += `<p>Here is your compass. Print it. Put it somewhere you will see it.</p>`;
+  h += `<p>Here is your compass.${hasPdf ? " The PDF is attached." : ""} Print it. Put it somewhere you will see it.</p>`;
   h += `<p>You will drift. Everyone does. When something feels off, come back to this page.</p>`;
   h += b.consent_reply ? `<p>I read every one. I will write back.</p>` : `<p>Thank you for sending it. I read every one.</p>`;
   h += `<p>Ben</p><hr style="border:0;border-top:1px solid #cfc3b3;margin:28px 0">`;
