@@ -1,0 +1,41 @@
+# Deploys the compass beta's server piece (worker/) to Cloudflare.
+# Needs repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, ANTHROPIC_API_KEY, BETA_CODE,
+# and optionally RESEND_API_KEY and BEN_EMAIL (the address compasses are emailed to).
+name: Deploy compass beta API
+on:
+  push:
+    paths: ["worker/**", ".github/workflows/compass-beta-worker.yml"]
+  workflow_dispatch:
+concurrency: compass-beta-worker
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: worker } }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - name: Find or create the database
+        run: |
+          ID=$(npx wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const d=JSON.parse(s).find(x=>x.name==="compass");console.log(d?d.uuid:"")})')
+          if [ -z "$ID" ]; then npx wrangler d1 create compass; ID=$(npx wrangler d1 list --json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).find(x=>x.name==="compass").uuid))'); fi
+          sed -i "s/REPLACE_AFTER_wrangler_d1_create/$ID/" wrangler.toml
+          npx wrangler d1 execute compass --remote --file=schema.sql
+      - name: Deploy
+        run: |
+          EXTRA=""
+          if [ -n "${{ secrets.BEN_EMAIL }}" ]; then EXTRA="--var BEN_EMAIL:${{ secrets.BEN_EMAIL }}"; fi
+          npx wrangler deploy $EXTRA
+      - name: Set secrets
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          BETA_CODE: ${{ secrets.BETA_CODE }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: |
+          node -e 'const o={};for(const k of ["ANTHROPIC_API_KEY","BETA_CODE","RESEND_API_KEY"])if(process.env[k])o[k]=process.env[k];require("fs").writeFileSync("/tmp/secrets.json",JSON.stringify(o))'
+          npx wrangler secret bulk /tmp/secrets.json
+          rm /tmp/secrets.json

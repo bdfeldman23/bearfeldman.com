@@ -1,0 +1,19 @@
+name = "compass-beta-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+ALLOWED_ORIGINS = "https://bearfeldman.com,https://www.bearfeldman.com"
+BEN_EMAIL = "ben@bearfeldman.com"
+MAIL_FROM = "Compass Beta <onboarding@resend.dev>"
+
+# Secrets (set with `npx wrangler secret put NAME`, never committed):
+#   ANTHROPIC_API_KEY  - Claude API key
+#   BETA_CODE          - the code in the link testers get
+#   RESEND_API_KEY     - for the email to Ben (optional; compasses are saved either way)
+
+[[d1_databases]]
+binding = "DB"
+database_name = "compass"
+database_id = "REPLACE_AFTER_wrangler_d1_create"
