@@ -516,7 +516,7 @@ function review() {
         const r = await fetch(API_BASE + "/api/send", { method: "POST", headers: { "Content-Type": "application/json", "X-Beta-Code": CODE }, body: JSON.stringify(payload) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok || j.error) throw new Error(j.error || "network");
-        S.lastSend = { at: new Date().toISOString(), emailed: j.emailed, email_error: j.email_error || "" };
+        S.lastSend = { at: new Date().toISOString(), emailed: j.emailed, copied: !!j.copied, email_error: j.email_error || "" };
         if (!j.emailed) console.warn("Saved, but the email to Ben did not go out:", j.email_error);
       }
       busy = false; go("sent");
@@ -531,6 +531,7 @@ function sent() {
   show(`<div class="center"><img class="art ink hero-art" src="assets/rose.webp" alt="">
     <h1>It’s on its way</h1>
     <p class="lead">Thank you. Ben reads every one.</p>
+    ${S.lastSend?.copied ? `<p>A copy is on its way to ${esc(S.send.email)}.</p>` : `<p>Print it or save it as a PDF from the compass page to keep your own copy.</p>`}
     <p>Keep your compass somewhere you’ll see it. Check it when something feels off. You do not graduate from it. You return to it.</p>
     <div class="row" style="justify-content:center"><button class="btn" id="see">See my compass again</button><button class="link" id="restart">Start a new one</button></div></div>`);
   $("#see").onclick = () => go("review");

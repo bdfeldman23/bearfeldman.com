@@ -147,23 +147,39 @@ async function send(env, b) {
   }
 
   let emailed = false, email_error = env.RESEND_API_KEY ? "" : "no RESEND_API_KEY";
+  let copied = false;
   if (env.RESEND_API_KEY) {
-    const r = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: env.MAIL_FROM,
-        to: [String(env.BEN_EMAIL || "").trim()],
-        reply_to: b.consent_reply ? email : undefined,
-        subject: `A compass from ${b.name || email}`,
-        html: letter(b, compass, answers),
-      }),
+    const sendMail = (msg) =>
+      fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+        body: JSON.stringify(msg),
+      });
+    const r = await sendMail({
+      from: env.MAIL_FROM,
+      to: [String(env.BEN_EMAIL || "").trim()],
+      reply_to: b.consent_reply ? email : undefined,
+      subject: `A compass from ${b.name || email}`,
+      html: letter(b, compass, answers),
     });
     emailed = r.ok;
     if (!r.ok) { email_error = `resend ${r.status}: ${(await r.text()).slice(0, 300)}`; console.error(email_error); }
+
+    // The reader's own copy. Needs bearfeldman.com verified in Resend; READER_FROM is set once it is.
+    if (env.READER_FROM) {
+      const c2 = await sendMail({
+        from: env.READER_FROM,
+        to: [email],
+        reply_to: String(env.REPLY_TO || env.BEN_EMAIL || "").trim() || undefined,
+        subject: "Your compass",
+        html: readerCopy(b, compass),
+      });
+      copied = c2.ok;
+      if (!c2.ok) console.error("reader copy", c2.status, (await c2.text()).slice(0, 300));
+    }
   }
   // The compass is saved either way; email_error only helps debug delivery to Ben.
-  return { ok: true, id, emailed, email_error };
+  return { ok: true, id, emailed, copied, email_error };
 }
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -192,5 +208,26 @@ function letter(b, compass, answers) {
       h += `</p>`;
     }
   }
+  return h + `</div>`;
+}
+
+// The reader's copy: a short note (draft wording for Ben to rewrite) and both pages as plain text.
+function readerCopy(b, compass) {
+  const first = String(b.name || "").trim().split(/\s+/)[0];
+  let h = `<div style="font-family:Georgia,serif;font-size:17px;line-height:1.55;color:#1a1816;max-width:620px">`;
+  h += `<p>${first ? esc(first) + "," : "Hi,"}</p>`;
+  h += `<p>Here is your compass. Print it. Put it somewhere you will see it.</p>`;
+  h += `<p>You will drift. Everyone does. When something feels off, come back to this page.</p>`;
+  h += b.consent_reply ? `<p>I read every one. I will write back.</p>` : `<p>Thank you for sending it. I read every one.</p>`;
+  h += `<p>Ben</p><hr style="border:0;border-top:1px solid #cfc3b3;margin:28px 0">`;
+  h += `<p style="font-size:13px;letter-spacing:.12em;color:#5b544c;margin:0">MY COMPASS</p>`;
+  h += `<h2 style="font-weight:normal;font-style:italic;margin:6px 0 18px">${esc(compass.purpose)}</h2>`;
+  compass.bearings.forEach((x, i) => {
+    h += `<div style="margin:0 0 18px"><b style="font-size:19px">${i + 1}. ${esc(x.phrase)}</b><br><i style="color:#5b544c">${esc(x.meaning)}</i>`;
+    if (x.drift?.length) h += `<br><span style="font-size:13px;letter-spacing:.08em;color:#5b544c">HOW I KNOW I'VE DRIFTED</span><br>${x.drift.map(esc).join("<br>")}`;
+    if (x.back?.length) h += `<br><span style="font-size:13px;letter-spacing:.08em;color:#5b544c">HOW I GET BACK ON COURSE</span><br>${x.back.map(esc).join("<br>")}`;
+    h += `</div>`;
+  });
+  h += `<p style="font-size:14px;color:#5b544c;font-style:italic">You do not graduate from them. You return to them.<br><a href="https://bearfeldman.com/compass.html" style="color:#2f4a3b">bearfeldman.com</a></p>`;
   return h + `</div>`;
 }

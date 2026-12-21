@@ -7,6 +7,9 @@ compatibility_flags = ["nodejs_compat"]
 ALLOWED_ORIGINS = "https://bearfeldman.com,https://www.bearfeldman.com"
 BEN_EMAIL = "ben@bearfeldman.com"
 MAIL_FROM = "Compass Beta <onboarding@resend.dev>"
+# Once bearfeldman.com is verified in Resend, set READER_FROM to send readers their own copy:
+# READER_FROM = "Ben Feldman <compass@bearfeldman.com>"
+# REPLY_TO = "ben@bearfeldman.com"
 
 # Secrets (set with `npx wrangler secret put NAME`, never committed):
 #   ANTHROPIC_API_KEY  - Claude API key
