@@ -97,7 +97,7 @@ function show(html, wide = false) {
   const f = app.querySelector("[autofocus]");
   if (f) f.focus({ preventScroll: true });
 }
-const thinking = (msg) => `<div class="thinking"><img class="art" src="../assets/rose.webp" alt=""><span>${esc(msg)}</span></div>`;
+const thinking = (msg) => `<div class="thinking"><img class="art" src="assets/rose.webp" alt=""><span>${esc(msg)}</span></div>`;
 const care = (t) => (t ? `<p class="care">${esc(t)}</p>` : "");
 function go(step) { S.step = step; window.scrollTo({ top: 0, behavior: "smooth" }); render(); }
 
@@ -109,18 +109,19 @@ function render() {
 function intro() {
   const started = Object.keys(S.answers).length > 0;
   show(`<div class="center">
-    <img class="art ink hero-art" src="../assets/wheel.jpg" alt="The Bear Essentials compass wheel">
+    <img class="art ink hero-art" src="assets/wheel.jpg" alt="The Bear Essentials compass wheel">
     <p class="kicker">Beta · for early readers</p>
     <h1>Build your compass</h1>
     <p class="lead">You finished the book. Now build the page you’ll steer by.</p>
     <p>Seven questions about your life first. Then a guide reads your answers and drafts your bearings, in your words. You keep what’s true, rewrite the rest, and send it to me if you like.</p>
     <p class="meta">About 30 minutes. One sitting. It doesn’t have to be finished or right. It just has to be yours.</p>
     <p class="meta">The guide is an AI. It suggests. You decide. I read every compass you send me. — Ben</p>
-    <div class="row" style="justify-content:center">
+    ${!PREVIEW && !CODE ? `<p class="care">The compass builder is in early testing. If Ben sent you a link, open it from his email to begin.</p>` : `<div class="row" style="justify-content:center">
       <button class="btn solid" id="go">${started ? "Pick up where you left off" : "Begin"}</button>
       ${started ? `<button class="link" id="restart">Start over</button>` : ""}
-    </div>
+    </div>`}
   </div>`);
+  if (!$("#go")) return;
   $("#go").onclick = () => go(started ? (S.step === "intro" ? "q" : S.step) : "q");
   const r = $("#restart"); if (r) r.onclick = restart;
 }
@@ -335,7 +336,7 @@ async function nudge() {
   const D = DOMAINS[d];
   show(`<p class="kicker">One more look</p>
     <h1>Your compass doesn’t touch ${esc(d)} yet</h1>
-    <div class="nudge"><img class="art ink" src="../assets/c_${d.toLowerCase()}.jpg" alt="Ben’s ${esc(d)} bearings from the book">
+    <div class="nudge"><img class="art ink" src="assets/c_${d.toLowerCase()}.jpg" alt="Ben’s ${esc(d)} bearings from the book">
     <div><p class="kicker">${esc(D.title)}</p><p class="lead" style="font-style:italic">${esc(D.stand)}</p>
     <p>Some compasses don’t need every direction. Yours might. Your call.</p></div></div>
     <div class="row"><button class="link" id="back">Back</button><span class="spacer"></span>
@@ -514,7 +515,7 @@ function review() {
 }
 
 function sent() {
-  show(`<div class="center"><img class="art ink hero-art" src="../assets/rose.webp" alt="">
+  show(`<div class="center"><img class="art ink hero-art" src="assets/rose.webp" alt="">
     <h1>It’s on its way</h1>
     <p class="lead">Thank you. Ben reads every one.</p>
     <p>Keep your compass somewhere you’ll see it. Check it when something feels off. You do not graduate from it. You return to it.</p>
