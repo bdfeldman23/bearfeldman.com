@@ -3,8 +3,8 @@
 (() => {
 "use strict";
 
-// Set after the worker is deployed. Empty = preview mode with placeholder replies.
-const API_BASE = location.hostname === "localhost" ? (localStorage.getItem("bf-api") || "") : "";
+// The worker (worker/). Add ?preview to the page address for placeholder replies without the server.
+const API_BASE = location.hostname === "localhost" ? (localStorage.getItem("bf-api") || "") : "https://compass-beta-api.bdfeldman23.workers.dev";
 
 const KEY = "bf-compass-beta-v1";
 const CODE_KEY = "bf-beta-code";
