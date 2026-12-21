@@ -86,7 +86,7 @@ Never repeat a question from the list of opening questions.`,
     effort: "medium",
     max_tokens: 12000,
     schema: obj({ bearings: { type: "array", items: bearing }, care: str }),
-    instructions: `Read everything the reader wrote and propose their bearings. Aim for 4 unless they've clearly given you more (never more than 6 here).
+    instructions: `Read everything the reader wrote and propose their bearings. Propose at least 4. More only if they have clearly given you more, never more than 6.
 Each bearing:
 - "phrase": 2 to 6 words. Affirmative, like a trail sign or a motto. Sounds like them, borrows their words and images. Not a value word alone ("Honesty"), not a question. Good shapes: "Build it from scratch", "Clear is kind", "Phone a friend", "Get outside before noon".
 - "meaning": one sentence, under 20 words, saying what it means for them, grounded in something they told you.
@@ -100,7 +100,7 @@ Things that come naturally often go unsaid (joy, play, ease). Notice the joy in 
     max_tokens: 12000,
     schema: obj({ bearings: { type: "array", items: bearing }, care: str }),
     instructions: `You proposed bearings. The reader read them and told you what you missed. Revise.
-Let what they just told you land: sharpen an existing bearing, replace a weak one, or add one if it is truly new. Keep the ones they didn't push back on, unchanged unless the new information improves them. Keep the same rules for phrase, meaning, domains, drawn_from. No more than 6 bearings.`,
+Let what they just told you land: sharpen an existing bearing, replace a weak one, or add one if it is truly new. Keep the ones they didn't push back on, unchanged unless the new information improves them. Keep the same rules for phrase, meaning, domains, drawn_from. At least 4 bearings, no more than 6.`,
   },
   domain: {
     effort: "low",

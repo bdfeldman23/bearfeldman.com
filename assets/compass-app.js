@@ -267,30 +267,45 @@ function own() {
       ${b.suggested ? `<p class="suggest">The guide suggested: <b>${esc(b.suggested)}</b></p>` : `<p class="suggest">Your own bearing</p>`}
       ${b.dropped ? "" : `<label class="f" for="ph${i}">Your phrase</label>
       <input type="text" id="ph${i}" data-k="phrase" maxlength="60" value="${esc(b.phrase)}" placeholder="Say it your way">
+      <p class="need"></p>
       <label class="f" for="mn${i}">What it means</label>
       <input type="text" id="mn${i}" data-k="meaning" maxlength="160" value="${esc(b.meaning)}" placeholder="One line">`}
       <div class="tools"><button class="link" data-act="${b.dropped ? "keep" : "drop"}">${b.dropped ? "Bring it back" : "Drop this one"}</button></div>
     </div>`).join("");
     check();
   };
-  const check = () => {
-    const k = kept(), n = k.length;
-    const sameAsSuggested = k.filter((b) => b.suggested && norm(b.phrase) === norm(b.suggested));
-    const empty = k.filter((b) => !b.phrase.trim() || !b.meaning.trim());
-    let msg = "";
-    if (empty.length) msg = "Every bearing needs a phrase and a meaning.";
-    else if (sameAsSuggested.length) msg = `Put “${sameAsSuggested[0].suggested}” in your own words. Even a small change.`;
-    else if (n < 4) msg = `Keep at least 4 bearings. You have ${n}.`;
-    else if (n > 8) msg = `Eight is the most. You have ${n}.`;
-    $("#need").textContent = msg;
-    $("#next").disabled = !!msg;
-    $("#add").disabled = n >= 8;
+  // Never block silently: each card says what it needs, and Next explains instead of going grey.
+  const problem = (b) => {
+    if (b.dropped) return "";
+    if (!b.phrase.trim()) return "Write this bearing in your own words.";
+    if (b.suggested && norm(b.phrase) === norm(b.suggested)) return "That’s the guide’s wording. Change at least a word so it’s yours.";
+    if (!b.meaning.trim()) return "Add a line on what it means.";
+    return "";
   };
-  cards.oninput = (e) => { const c = e.target.closest(".card"); if (!c || !e.target.dataset.k) return; list[c.dataset.i][e.target.dataset.k] = e.target.value; save(); check(); };
+  const check = (loud = false) => {
+    const k = kept(), n = k.length;
+    list.forEach((b, i) => { const el = $(`.card[data-i="${i}"] .need`); if (el) el.textContent = loud || b.touched ? problem(b) : ""; });
+    const bad = list.findIndex((b) => problem(b));
+    let msg = "";
+    if (bad >= 0) msg = "A card above still needs something. Look for the note under it.";
+    else if (n < 4) msg = `Keep at least 4 bearings. You have ${n}. Add one of your own, or bring one back.`;
+    else if (n > 8) msg = `Eight is the most. You have ${n}. Drop one.`;
+    $("#need").textContent = loud ? msg : "";
+    $("#add").disabled = n >= 8;
+    return { msg, bad };
+  };
+  cards.oninput = (e) => { const c = e.target.closest(".card"); if (!c || !e.target.dataset.k) return; list[c.dataset.i][e.target.dataset.k] = e.target.value; list[c.dataset.i].touched = true; save(); check(); };
   cards.onclick = (e) => { const a = e.target.dataset.act; if (!a) return; const i = e.target.closest(".card").dataset.i; list[i].dropped = a === "drop"; save(); draw(); };
   $("#add").onclick = () => { list.push({ phrase: "", meaning: "", domains: [], drawn_from: "", suggested: "", dropped: false }); save(); draw(); $(`#ph${list.length - 1}`).focus(); };
   $("#back").onclick = () => go("propose");
   $("#next").onclick = () => {
+    const { msg, bad } = check(true);
+    if (msg) {
+      const card = bad >= 0 ? $(`.card[data-i="${bad}"]`) : $("#need");
+      card.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (bad >= 0) $(`#ph${bad}`)?.focus({ preventScroll: true });
+      return;
+    }
     S.bearings = list.filter((b) => !b.dropped).map((b) => ({ ...b, phrase: b.phrase.trim(), meaning: b.meaning.trim() }));
     S.nudge = null; go("nudge");
   };
@@ -321,16 +336,12 @@ async function nudge() {
       <label class="f" for="ph">Your phrase</label><input type="text" id="ph" maxlength="60" placeholder="Say it your way" autofocus>
       <label class="f" for="mn">What it means</label><input type="text" id="mn" maxlength="160" value="${esc(N.draft.meaning)}"></div>
       <p class="need" id="need"></p>
-      <div class="row"><button class="link" id="skip">Leave it out after all</button><span class="spacer"></span><button class="btn solid" id="add" disabled>Add it to my compass</button></div>`);
+      <div class="row"><button class="link" id="skip">Leave it out after all</button><span class="spacer"></span><button class="btn solid" id="add">Add it to my compass</button></div>`);
     const ph = $("#ph"), mn = $("#mn"), add = $("#add");
-    const check = () => {
-      const bad = !ph.value.trim() || !mn.value.trim() || norm(ph.value) === norm(N.draft.phrase);
-      add.disabled = bad;
-      $("#need").textContent = ph.value.trim() && norm(ph.value) === norm(N.draft.phrase) ? "Put it in your own words. Even a small change." : "";
-    };
-    ph.oninput = mn.oninput = check;
+    const why = () => !ph.value.trim() ? "Write it in your own words first." : norm(ph.value) === norm(N.draft.phrase) ? "That’s the guide’s wording. Change at least a word so it’s yours." : !mn.value.trim() ? "Add a line on what it means." : "";
+    ph.oninput = mn.oninput = () => { if ($("#need").textContent) $("#need").textContent = why(); };
     $("#skip").onclick = () => { N.state = "done"; go("purpose"); };
-    add.onclick = () => { S.bearings.push({ phrase: ph.value.trim(), meaning: mn.value.trim(), domains: [d], drawn_from: N.draft.drawn_from, suggested: N.draft.phrase }); N.state = "done"; go("purpose"); };
+    add.onclick = () => { const w = why(); if (w) { $("#need").textContent = w; ph.focus(); return; } S.bearings.push({ phrase: ph.value.trim(), meaning: mn.value.trim(), domains: [d], drawn_from: N.draft.drawn_from, suggested: N.draft.phrase }); N.state = "done"; go("purpose"); };
     return;
   }
   const D = DOMAINS[d];
