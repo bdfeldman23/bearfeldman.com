@@ -345,10 +345,11 @@ function mnemonic() {
   show(`<p class="kicker">Your values</p>
     <h1>Something to remember them by</h1>
     <p class="lead">Five values are easier to carry with a hook. Tap one, change it, or write your own.</p>
-    <div class="options">${S.mnemonics.filter((m) => m.mnemonic).map((m, i) => `<button class="option" data-i="${i}">${esc(m.mnemonic)}<span class="ord">${esc(m.order.join(" · "))}</span></button>`).join("")}</div>
+    <div class="options">${S.mnemonics.filter((m) => m.mnemonic).map((m, i) => `<button class="option${norm(m.mnemonic) === norm(S.mnemonic) ? " on" : ""}" data-i="${i}">${esc(m.mnemonic)}<span class="ord">${esc(m.order.join(" · "))}</span></button>`).join("")}</div>
     <label class="f" for="mn">Your mnemonic</label>
     <input type="text" id="mn" maxlength="80" value="${esc(S.mnemonic)}" placeholder="Optional">
     <p class="count">${esc(S.values.join(" · "))}</p>
+    <p class="need" id="need"></p>
     <div id="msg"></div>
     <div class="row"><button class="link" id="back">Back</button><button class="link" id="more">Show me others</button><span class="spacer"></span><button class="btn solid" id="next">Next</button></div>`);
   const mn = $("#mn");
@@ -362,7 +363,16 @@ function mnemonic() {
   };
   $("#more").onclick = () => { S.avoid = [...S.avoid, ...S.mnemonics.map((m) => m.mnemonic).filter(Boolean)].slice(-9); S.mnemonics = []; render(); };
   $("#back").onclick = () => go("missed");
-  $("#next").onclick = () => { S.mnemonic = mn.value.trim(); S.qi = STORIES; go("q"); };
+  // Never move on with an empty mnemonic by accident: ask once, then let them go without one.
+  $("#next").onclick = (e) => {
+    S.mnemonic = mn.value.trim();
+    if (!S.mnemonic && e.currentTarget.dataset.arm !== "1") {
+      e.currentTarget.dataset.arm = "1";
+      $("#need").textContent = "You haven’t chosen one yet. Tap one above or write your own. Or press Next again to go on without one.";
+      return;
+    }
+    save(); S.qi = STORIES; go("q");
+  };
 }
 
 // ---------- mission ----------
