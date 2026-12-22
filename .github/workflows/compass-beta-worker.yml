@@ -4,6 +4,7 @@
 name: Deploy compass beta API
 on:
   push:
+    branches: [main]
     paths: ["worker/**", ".github/workflows/compass-beta-worker.yml"]
   workflow_dispatch:
 concurrency: compass-beta-worker
