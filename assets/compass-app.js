@@ -9,6 +9,7 @@ const API_BASE = location.hostname === "localhost" ? (localStorage.getItem("bf-a
 
 const KEY = "bf-compass-beta-v2";
 const CODE_KEY = "bf-beta-code";
+const LINK_KEY = "bf-compass-link";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -84,6 +85,7 @@ const fresh = () => ({ step: "intro", qi: 0, answers: {}, heard: "", offers: [],
 let S = fresh();
 try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s && s.step) S = Object.assign(fresh(), s); } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+const cur = () => ({ mission: S.mission, values: S.values, mnemonic: S.mnemonic, pies: piesList() });
 const piesList = () => DOMAIN_ORDER.map((d) => ({ domain: d, sentence: (S.pies[d]?.sentence || "").trim() }));
 
 // ---------- talking to the guide ----------
@@ -498,8 +500,8 @@ function fitBox(a, per, Rin, R, pad, chars = 80, name = 10) {
   }
   return best;
 }
-function wheel() {
-  const pies = piesList();
+function wheel(c, band = "A FIRST DRAFT") {
+  const pies = DOMAIN_ORDER.map((d) => ({ domain: d, sentence: String(c.pies.find((p) => p.domain === d)?.sentence || "").trim() }));
   const C = 400, R = 386, Rin = 232, Rb = 200, N = 7, per = (2 * Math.PI) / N, a0 = -Math.PI / 2 - per / 2;
   const P = (r, a) => [C + r * Math.cos(a), C + r * Math.sin(a)].map((v) => v.toFixed(1));
   let s = `<svg class="wheel" viewBox="0 0 800 800" role="img" aria-label="My compass wheel"><g fill="none" stroke="#1a1816">`;
@@ -514,12 +516,12 @@ function wheel() {
   const bm = (Rb + Rin) / 2;
   s += `<defs><path id="bandTop" d="M ${C - bm + 5} ${C} A ${bm - 5} ${bm - 5} 0 0 1 ${C + bm - 5} ${C}"/><path id="bandBot" d="M ${C - bm - 5} ${C} A ${bm + 5} ${bm + 5} 0 0 0 ${C + bm + 5} ${C}"/></defs>`;
   const bandText = (id, t) => `<text font-family="Cormorant Garamond, serif" font-size="15" font-weight="600" letter-spacing="4" fill="#1a1816"><textPath href="#${id}" startOffset="50%" text-anchor="middle">${t}</textPath></text>`;
-  s += bandText("bandTop", "BUILD · DRIFT · NOTICE · RETURN") + bandText("bandBot", "A FIRST DRAFT");
+  s += bandText("bandTop", "BUILD · DRIFT · NOTICE · RETURN") + bandText("bandBot", band);
   // center: mission, values, mnemonic
-  const cw = 300, ch = 230, len = S.mission.length;
+  const cw = 300, ch = 230, len = c.mission.length;
   s += `<foreignObject x="${C - cw / 2}" y="${C - ch / 2}" width="${cw}" height="${ch}"><div xmlns="http://www.w3.org/1999/xhtml" class="mid" style="font-size:${len > 130 ? 17 : len > 90 ? 19 : len > 50 ? 22 : 25}px">
-    <div class="mis">${esc(S.mission)}</div><div class="orn"></div>
-    <div class="vals">${S.values.map(esc).join(" · ")}</div>${S.mnemonic ? `<div class="mnem">${esc(S.mnemonic)}</div>` : ""}</div></foreignObject>`;
+    <div class="mis">${esc(c.mission)}</div><div class="orn"></div>
+    <div class="vals">${c.values.map(esc).join(" · ")}</div>${c.mnemonic ? `<div class="mnem">${esc(c.mnemonic)}</div>` : ""}</div></foreignObject>`;
   // slices: the biggest box that fits each wedge; fitText() shrinks the type after drawing if needed
   pies.forEach((p, k) => {
     const a = a0 + (k + 0.5) * per, B = fitBox(a, per, Rin, R - 7, 9, p.sentence.length, p.domain.length), x = C + B.dx, y = C + B.dy;
@@ -543,7 +545,7 @@ function review() {
   const N = S.reviewNote;
   show(`<div class="no-print"><p class="kicker">Your compass · first draft</p><h1>Here it is</h1>
     <p class="lead">One page. Your mission and values at the center, the seven parts of your life around them. Change anything below. It updates as you type.</p></div>
-    <section class="sheet"><div class="head"><h2>My Compass</h2><span>First draft · ${F.name ? esc(F.name) + " · " : ""}${today}</span></div><div id="wheel">${wheel()}</div>
+    <section class="sheet"><div class="head"><h2>My Compass</h2><span>First draft · ${F.name ? esc(F.name) + " · " : ""}${today}</span></div><div id="wheel">${wheel(cur())}</div>
       <p class="foot2">This is a first draft. Live with it. Notice what’s off. Change it.</p></section>
     <div class="no-print">
       <div id="note">${N ? (N.note ? `<div class="push"><p class="kicker">One honest pushback from the guide${N.target ? ` · ${esc(N.target)}` : ""}</p><p>${esc(N.note)}</p></div>` : "") : thinking("The guide is reading the whole compass once more…")}</div>
@@ -581,7 +583,7 @@ function review() {
     else if (el.dataset.val) S.values[+el.dataset.val] = el.value;
     else if (el.dataset.pie) (S.pies[el.dataset.pie] ||= {}).sentence = el.value;
     else return;
-    save(); clearTimeout(t); t = setTimeout(() => { $("#wheel").innerHTML = wheel(); fitText($("#wheel")); }, 150);
+    save(); clearTimeout(t); t = setTimeout(() => { $("#wheel").innerHTML = wheel(cur()); fitText($("#wheel")); }, 150);
   };
   const bind = (id, k, prop = "value") => { const el = $(id); el.oninput = el.onchange = (e) => { e.stopPropagation(); F[k] = el[prop]; save(); }; };
   bind("#nm", "name"); bind("#em", "email"); bind("#ch", "charity"); bind("#fbk", "feedback");
@@ -608,7 +610,8 @@ function review() {
         const r = await fetch(API_BASE + "/api/send", { method: "POST", headers: { "Content-Type": "application/json", "X-Beta-Code": CODE }, body: JSON.stringify(payload) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok || j.error) throw new Error(j.error || "network");
-        S.lastSend = { at: new Date().toISOString(), emailed: j.emailed, copied: !!j.copied, email_error: j.email_error || "" };
+        S.lastSend = { at: new Date().toISOString(), emailed: j.emailed, copied: !!j.copied, email_error: j.email_error || "", link: j.link || "" };
+        if (j.link) { try { localStorage.setItem(LINK_KEY, j.link); } catch {} }
         if (!j.emailed) console.warn("Saved, but the email to Ben did not go out:", j.email_error);
       }
       busy = false; go("sent");
@@ -627,16 +630,116 @@ function review() {
 
 // ---------- the end (first-draft framing: Claude's draft wording for Ben to rewrite) ----------
 function sent() {
+  const link = S.lastSend?.link || "";
   show(`<div class="center"><img class="art ink hero-art" src="assets/rose.webp" alt="">
     <h1>It’s on its way</h1>
-    <p class="lead">Thank you. Ben reads every one.</p>
+    <p class="lead">Thank you. Ben reads every one, and he’ll write back.</p>
     ${S.lastSend?.copied ? `<p>A copy is on its way to ${esc(S.send.email)}, with the PDF.</p>` : `<p>Download the PDF from your compass page to keep your own copy.</p>`}
     <p>Remember, this is a first draft. Print it. Put it somewhere you’ll see it. Live with it for a few weeks. When a line feels off, that’s the compass working. Come back and change it.</p>
+    ${link ? `<div class="keep-link"><p><b>Your compass has its own page.</b> Come back to it any time to change it, and send Ben your new version when you’re ready. The link is in your email too.</p>
+      <div class="row" style="justify-content:center"><a class="btn solid" href="${esc(link)}" id="open">Open my compass</a><button class="btn" id="copy">Copy the link</button></div>
+      <p class="meta">Anyone who has this link can open your compass, so keep it to yourself.</p></div>` : ""}
     <p class="meta">You do not graduate from it. You return to it.</p>
-    <div class="row" style="justify-content:center"><button class="btn" id="see">See my compass again</button><button class="link" id="restart">Start a new one</button></div></div>`);
+    <div class="row" style="justify-content:center"><button class="link" id="see">See this draft again</button><button class="link" id="restart">Start a new one</button></div></div>`);
   $("#see").onclick = () => go("review");
   $("#restart").onclick = restart;
+  const c = $("#copy"); if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(link); c.textContent = "Copied"; } catch { prompt("Copy your link:", link); } };
+  const o = $("#open"); if (o) o.onclick = (e) => { e.preventDefault(); location.href = link; location.reload(); };
 }
+
+// ---------- the reader's own page: their saved compass, opened from a private link ----------
+// No login. The link is the key. Editing is by hand; the guide isn't here.
+const K = { token: "", compass: null, name: "", saved_at: "", dirty: false, sentNote: "" };
+async function linkApi(path, body) {
+  const r = await fetch(API_BASE + "/api/compass/" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: K.token, ...body }) });
+  const j = await r.json().catch(() => ({ error: "network" }));
+  if (!r.ok || j.error) throw new Error(j.error || "network");
+  return j;
+}
+const when = (iso) => { try { return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }); } catch { return ""; } };
+async function keep() {
+  $("#trail").innerHTML = "";
+  if (!K.compass) {
+    app.innerHTML = `<p class="kicker">Your compass</p><h1>Opening your compass</h1>${thinking("One moment…")}<div id="msg"></div>`;
+    try {
+      const j = PREVIEW ? { name: "Pat", compass: { mission: "To start things worth doing, together, so that we all grow.", values: ["Growth", "Courage", "Intention", "Enthusiasm", "Connection"], mnemonic: "Grizzlies Eat Ice Cream Cones", pies: DOMAIN_ORDER.map((d) => ({ domain: d, sentence: "A line for " + d.toLowerCase() + "." })), date: new Date().toISOString() }, first_sent: new Date().toISOString(), saved_at: new Date().toISOString() } : await linkApi("get", {});
+      K.compass = j.compass; K.name = j.name; K.saved_at = j.saved_at; K.first_sent = j.first_sent;
+      K.compass.pies = DOMAIN_ORDER.map((d) => ({ domain: d, sentence: (K.compass.pies || []).find((p) => p.domain === d)?.sentence || "" }));
+      while (K.compass.values.length < 5) K.compass.values.push("");
+      try { localStorage.setItem(LINK_KEY, location.href.split("#")[0] + "#k=" + K.token); } catch {}
+    } catch (e) {
+      const m = String(e.message);
+      $("#msg").innerHTML = `<p class="err">${m === "link" ? "This link doesn’t open a compass. Check that you copied all of it, or write to ben@bearfeldman.com." : m === "limit" ? "Too many tries today. Try again tomorrow." : "Your compass didn’t load. Check your connection and try again."}</p>`;
+      return;
+    }
+  }
+  const c = K.compass;
+  app.classList.add("wide");
+  app.oninput = app.onclick = null;
+  app.innerHTML = `<div class="no-print"><p class="kicker">Your compass${K.name ? " · " + esc(K.name) : ""}</p><h1>Keep it true</h1>
+    <p class="lead">This page is yours. Live with your compass. When a line feels off, change it here and save. Send Ben your new version whenever you want his eyes on it.</p>
+    <p class="meta">Anyone who has this link can open your compass. Keep it to yourself, and bookmark it so you can find it again.</p></div>
+    <section class="sheet"><div class="head"><h2>My Compass</h2><span>${K.name ? esc(K.name) + " · " : ""}<span id="when">${esc(when(K.saved_at))}</span></span></div><div id="wheel">${wheel(c, "MY COMPASS")}</div>
+      <p class="foot2">Live with it. Notice what’s off. Change it.</p></section>
+    <div class="no-print">
+      <div class="edit">
+        <label class="f" for="e-mission">Mission</label><textarea id="e-mission" class="short" data-k="mission" maxlength="200">${esc(c.mission)}</textarea>
+        <label class="f">Values</label><div class="two5">${c.values.map((v, i) => `<input type="text" data-val="${i}" maxlength="30" value="${esc(v)}">`).join("")}</div>
+        <label class="f" for="e-mn">Mnemonic</label><input type="text" id="e-mn" data-k="mnemonic" maxlength="80" value="${esc(c.mnemonic || "")}">
+        ${c.pies.map((p, i) => `<label class="f" for="e-${p.domain}">${esc(p.domain)}</label><textarea id="e-${p.domain}" class="line" data-pie="${i}" maxlength="220">${esc(p.sentence)}</textarea>`).join("")}
+      </div>
+      <div class="savebar"><span id="state" class="meta"></span><span class="spacer"></span><button class="btn" id="print">Download PDF</button><button class="btn solid" id="save">Save changes</button></div>
+      <section class="send" id="send">
+        <h2>Send this version to Ben</h2>
+        <p>Only when you want to. Ben reads every one and writes back.</p>
+        <label class="f" for="note">A note to Ben (optional)</label>
+        <textarea id="note" class="short" placeholder="What changed, and why it feels truer now.">${esc(K.sentNote)}</textarea>
+        <div id="msg"></div>
+        <div class="row"><button class="btn solid" id="go">Save and send to Ben</button></div>
+      </section>
+    </div>`;
+  fitText($("#wheel"));
+  const state = () => { $("#state").textContent = K.dirty ? "You have changes that aren’t saved yet." : K.saved_at ? `Saved ${when(K.saved_at)}.` : ""; };
+  state();
+  let t = null;
+  app.oninput = (e) => {
+    const el = e.target;
+    if (el.dataset.k) c[el.dataset.k] = el.value;
+    else if (el.dataset.val) c.values[+el.dataset.val] = el.value;
+    else if (el.dataset.pie) c.pies[+el.dataset.pie].sentence = el.value;
+    else return;
+    K.dirty = true; state();
+    clearTimeout(t); t = setTimeout(() => { $("#wheel").innerHTML = wheel(c, "MY COMPASS"); fitText($("#wheel")); }, 150);
+  };
+  $("#note").oninput = (e) => { e.stopPropagation(); K.sentNote = e.target.value; };
+  const clean = () => ({ mission: c.mission.trim(), values: c.values.map((v) => v.trim()).filter(Boolean), mnemonic: (c.mnemonic || "").trim(), pies: c.pies.map((p) => ({ domain: p.domain, sentence: p.sentence.trim() })) });
+  const pdfData = () => ({ name: K.name, date: when(new Date().toISOString()), ...clean() });
+  const save = async () => {
+    if (!clean().mission && !clean().values.length) throw new Error("empty");
+    const j = PREVIEW ? { saved_at: new Date().toISOString() } : await linkApi("save", { compass: clean() });
+    K.saved_at = j.saved_at; K.dirty = false; state(); $("#when").textContent = when(K.saved_at);
+  };
+  $("#save").onclick = async () => {
+    if (busy) return; busy = true; $("#save").disabled = true; $("#state").textContent = "Saving…";
+    try { await save(); } catch (e) { $("#state").textContent = e.message === "empty" ? "Write a mission or at least one value first." : "That didn’t save. Check your connection and try again."; }
+    busy = false; $("#save").disabled = false;
+  };
+  $("#print").onclick = async () => { try { (await window.compassPDF(pdfData())).save("My Compass.pdf"); } catch (e) { console.error(e); window.print(); } };
+  $("#go").onclick = async () => {
+    if (busy) return; busy = true; $("#go").disabled = true; $("#msg").innerHTML = thinking("Sending…");
+    try {
+      let pdf = null;
+      try { pdf = (await window.compassPDF(pdfData())).output("datauristring").split(",")[1]; } catch (e) { console.error("PDF", e); }
+      const j = PREVIEW ? { saved_at: new Date().toISOString(), emailed: true } : await linkApi("send", { compass: clean(), note: K.sentNote.trim(), pdf });
+      K.saved_at = j.saved_at || K.saved_at; K.dirty = false; state(); $("#when").textContent = when(K.saved_at);
+      $("#msg").innerHTML = j.emailed ? `<p class="care">Sent. Ben has your new version.</p>` : `<p class="err">Your changes are saved, but the email to Ben didn’t go out. Try again later, or write to ben@bearfeldman.com.</p>`;
+      if (j.emailed) { K.sentNote = ""; $("#note").value = ""; }
+    } catch (e) { $("#msg").innerHTML = `<p class="err">${e.message === "empty" ? "Write a mission or at least one value first." : "That didn’t go through. Check your connection and try again."}</p>`; }
+    busy = false; $("#go").disabled = false;
+  };
+  if (window.compassPDFPreload) window.compassPDFPreload();
+}
+window.addEventListener("beforeunload", (e) => { if (K.dirty) { e.preventDefault(); e.returnValue = ""; } });
 
 // ---------- preview mode: placeholder replies so the page can be walked without the server ----------
 function mock(task, d) {
@@ -662,5 +765,7 @@ function mock(task, d) {
 }
 
 if (PREVIEW) { const b = $("#banner"); b.hidden = false; b.textContent = "Preview mode. The guide’s replies here are placeholders, not real reads of your answers."; }
-render();
+const hashToken = (location.hash.match(/[#&]k=([A-Za-z0-9_-]{32})/) || [])[1];
+if (hashToken) { K.token = hashToken; keep(); } else render();
+window.addEventListener("hashchange", () => location.reload());
 })();

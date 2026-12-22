@@ -132,3 +132,10 @@ label.f{display:block;font-size:16px;color:var(--soft);margin:16px 0 6px}
   .wheel{max-width:7in}
   .sheet .head{margin-bottom:8px}
 }
+
+/* the reader's own page */
+.savebar{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:22px;padding:14px 0;border-top:1px solid var(--rule);position:sticky;bottom:0;background:var(--paper)}
+.savebar .spacer{flex:1}
+.keep-link{margin:28px auto;padding:20px 24px;border:1px solid var(--pine);max-width:560px}
+.keep-link p{margin:0 0 6px}
+a.btn{text-decoration:none;display:inline-flex;align-items:center}

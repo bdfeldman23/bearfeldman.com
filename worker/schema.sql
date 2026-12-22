@@ -20,3 +20,17 @@ CREATE TABLE IF NOT EXISTS usage (
   calls INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (day, ip)
 );
+-- A private link per compass, so the reader can come back and edit it (no login).
+CREATE TABLE IF NOT EXISTS links (
+  token TEXT PRIMARY KEY,
+  compass_id TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+-- Every earlier version, kept when the reader saves a change.
+CREATE TABLE IF NOT EXISTS revisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  compass_id TEXT NOT NULL,
+  saved_at TEXT NOT NULL,
+  compass_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS revisions_compass ON revisions (compass_id);

@@ -26,7 +26,10 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { headers: cors });
     if (req.method !== "POST") return json({ error: "not_found" }, 404);
     if (!allowed.includes(origin)) return json({ error: "origin" }, 403);
-    if (!env.BETA_CODE || req.headers.get("X-Beta-Code") !== env.BETA_CODE) return json({ error: "code" }, 401);
+    const path = new URL(req.url).pathname;
+    // A reader's private link is its own key; everything else needs the beta code.
+    const viaLink = path.startsWith("/api/compass/");
+    if (!viaLink && (!env.BETA_CODE || req.headers.get("X-Beta-Code") !== env.BETA_CODE)) return json({ error: "code" }, 401);
 
     let body, pdf = null;
     try {
@@ -38,8 +41,16 @@ export default {
     } catch {
       return json({ error: "bad_json" }, 400);
     }
-    const path = new URL(req.url).pathname;
     try {
+      if (viaLink) {
+        if (!(await underLimit(env, req))) return json({ error: "limit" }, 429);
+        const row = await byToken(env, body.token);
+        if (!row) return json({ error: "link" }, 404);
+        if (path === "/api/compass/get") return json(openCompass(row));
+        if (path === "/api/compass/save") return json(await saveCompass(env, row, body.compass));
+        if (path === "/api/compass/send") return json(await sendRevision(env, row, body, pdf));
+        return json({ error: "not_found" }, 404);
+      }
       if (path === "/api/guide") {
         if (!(await underLimit(env, req))) return json({ error: "limit" }, 429);
         return json(await guide(env, body.task, body.data || {}));
@@ -141,17 +152,12 @@ function tidy(task, o) {
 async function send(env, b, pdf) {
   const email = String(b.email || "").trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: "email" };
-  const c = b.compass || {};
-  const str = (x) => String(x ?? "").trim();
-  const values = (Array.isArray(c.values) ? c.values : []).map(str).filter(Boolean).slice(0, 5);
-  const pies = (Array.isArray(c.pies) ? c.pies : [])
-    .map((p) => ({ domain: str(p?.domain), sentence: str(p?.sentence) }))
-    .filter((p) => DOMAINS.includes(p.domain))
-    .slice(0, 7);
-  if (!str(c.mission) && !values.length) return { error: "empty" };
-  const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  const compass = { mission: str(c.mission), values, mnemonic: str(c.mnemonic), pies, version: 2, date: now };
+  const compass = cleanCompass(b.compass, now);
+  if (!compass) return { error: "empty" };
+  const id = crypto.randomUUID();
+  const token = newToken();
+  const link = env.DB ? linkFor(env, token) : "";
   const answers = b.share_answers ? b.answers || {} : null;
 
   if (env.DB) {
@@ -163,6 +169,7 @@ async function send(env, b, pdf) {
       b.consent_reply ? 1 : 0, b.consent_use ? 1 : 0, b.share_answers ? 1 : 0,
       compass.mission, JSON.stringify(compass), answers ? JSON.stringify(answers) : null, b.feedback || null
     ).run();
+    await env.DB.prepare("INSERT INTO links (token, compass_id, created_at) VALUES (?, ?, ?)").bind(token, id, now).run();
   }
 
   let emailed = false, email_error = env.RESEND_API_KEY ? "" : "no RESEND_API_KEY";
@@ -179,7 +186,7 @@ async function send(env, b, pdf) {
       to: [String(env.BEN_EMAIL || "").trim()],
       reply_to: b.consent_reply ? email : undefined,
       subject: `A compass from ${b.name || email}`,
-      html: letter(b, compass, answers),
+      html: letter(b, compass, answers, link),
       attachments: pdf ? [{ filename: `Compass - ${(b.name || email).replace(/[^\w @.-]/g, "")}.pdf`, content: pdf }] : undefined,
     });
     emailed = r.ok;
@@ -192,7 +199,7 @@ async function send(env, b, pdf) {
         to: [email],
         reply_to: String(env.REPLY_TO || env.BEN_EMAIL || "").trim() || undefined,
         subject: "Your compass",
-        html: readerCopy(b, compass, !!pdf),
+        html: readerCopy(b, compass, !!pdf, link),
         attachments: pdf ? [{ filename: "My Compass.pdf", content: pdf }] : undefined,
       });
       copied = c2.ok;
@@ -200,7 +207,79 @@ async function send(env, b, pdf) {
     }
   }
   // The compass is saved either way; email_error only helps debug delivery to Ben.
-  return { ok: true, id, emailed, copied, email_error };
+  return { ok: true, id, link, emailed, copied, email_error };
+}
+
+// ---------- the reader's private link ----------
+function cleanCompass(c, date) {
+  c = c || {};
+  const str = (x) => String(x ?? "").trim();
+  const values = (Array.isArray(c.values) ? c.values : []).map(str).filter(Boolean).slice(0, 5);
+  const pies = (Array.isArray(c.pies) ? c.pies : [])
+    .map((p) => ({ domain: str(p?.domain), sentence: str(p?.sentence) }))
+    .filter((p) => DOMAINS.includes(p.domain))
+    .slice(0, 7);
+  if (!str(c.mission) && !values.length) return null;
+  return { mission: str(c.mission), values, mnemonic: str(c.mnemonic), pies, version: 2, date };
+}
+function newToken() {
+  const b = crypto.getRandomValues(new Uint8Array(24));
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+const linkFor = (env, token) => `${env.SITE_URL || "https://bearfeldman.com/compass.html"}#k=${token}`;
+async function byToken(env, token) {
+  if (!env.DB || typeof token !== "string" || !/^[A-Za-z0-9_-]{32}$/.test(token)) return null;
+  return env.DB.prepare(
+    "SELECT c.id, c.name, c.email, c.consent_reply, c.compass_json, c.created_at, l.token FROM links l JOIN compasses c ON c.id = l.compass_id WHERE l.token = ?"
+  ).bind(token).first();
+}
+function openCompass(row) {
+  const compass = JSON.parse(row.compass_json);
+  return { ok: true, name: row.name || "", compass, first_sent: row.created_at, saved_at: compass.date };
+}
+async function saveCompass(env, row, c) {
+  const now = new Date().toISOString();
+  const compass = cleanCompass(c, now);
+  if (!compass) return { error: "empty" };
+  const same = (x) => JSON.stringify({ ...x, date: "" });
+  if (same(JSON.parse(row.compass_json)) === same(compass)) return { ok: true, saved_at: JSON.parse(row.compass_json).date, unchanged: true };
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO revisions (compass_id, saved_at, compass_json) VALUES (?, ?, ?)").bind(row.id, now, row.compass_json),
+    env.DB.prepare("UPDATE compasses SET compass_json = ?, purpose = ? WHERE id = ?").bind(JSON.stringify(compass), compass.mission, row.id),
+  ]);
+  return { ok: true, saved_at: now };
+}
+// The reader chooses to send Ben their revised compass. It is saved first.
+async function sendRevision(env, row, b, pdf) {
+  const saved = await saveCompass(env, row, b.compass);
+  if (saved.error) return saved;
+  if (!env.RESEND_API_KEY) return { ok: true, emailed: false, email_error: "no RESEND_API_KEY" };
+  const compass = cleanCompass(b.compass, saved.saved_at);
+  const name = row.name || row.email;
+  const note = String(b.note || "").trim();
+  let h = `<div style="font-family:Georgia,serif;font-size:16px;line-height:1.5;color:#1a1816;max-width:640px">`;
+  h += `<p><b>${esc(row.name || "A reader")}</b> &lt;${esc(row.email)}&gt; sent a revised compass. First sent ${esc(row.created_at.slice(0, 10))}.</p>`;
+  if (note) h += `<p><b>Their note:</b> ${esc(note)}</p>`;
+  h += compassHtml(compass) + linkLine(linkFor(env, row.token), true) + `</div>`;
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: env.MAIL_FROM,
+      to: [String(env.BEN_EMAIL || "").trim()],
+      reply_to: row.consent_reply ? row.email : undefined,
+      subject: `A revised compass from ${name}`,
+      html: h,
+      attachments: pdf ? [{ filename: `Compass - ${String(name).replace(/[^\w @.-]/g, "")} (revised).pdf`, content: pdf }] : undefined,
+    }),
+  });
+  if (!r.ok) { const e = `resend ${r.status}: ${(await r.text()).slice(0, 300)}`; console.error(e); return { ok: true, saved_at: saved.saved_at, emailed: false, email_error: e }; }
+  return { ok: true, saved_at: saved.saved_at, emailed: true };
+}
+function linkLine(link, forBen) {
+  return forBen
+    ? `<p style="font-size:14px;color:#5b544c">Their compass, as they keep it: <a href="${esc(link)}" style="color:#2f4a3b">${esc(link)}</a><br>The link is private to them. Don't share it.</p>`
+    : `<p>Your compass lives here: <a href="${esc(link)}" style="color:#2f4a3b">open my compass</a>. Come back to it any time and change it. Anyone who has this link can open your compass, so keep it to yourself.</p>`;
 }
 
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -217,13 +296,14 @@ function compassHtml(compass) {
   return h;
 }
 
-function letter(b, compass, answers) {
+function letter(b, compass, answers, link) {
   const yes = (v) => (v ? "yes" : "no");
   let h = `<div style="font-family:Georgia,serif;font-size:16px;line-height:1.5;color:#1a1816;max-width:640px">`;
   h += `<p><b>${esc(b.name || "A reader")}</b> &lt;${esc(b.email)}&gt;<br>`;
   h += `May you write back: ${yes(b.consent_reply)} · May you use it anonymously: ${yes(b.consent_use)}`;
   if (b.charity) h += `<br>Charity: ${esc(b.charity)}`;
   h += `</p>` + compassHtml(compass);
+  if (link) h += linkLine(link, true);
   if (b.feedback) h += `<p><b>Beta feedback:</b> ${esc(b.feedback)}</p>`;
   if (answers) {
     h += `<hr><p><b>Their answers</b></p>`;
@@ -238,12 +318,13 @@ function letter(b, compass, answers) {
 }
 
 // The reader's copy: a short note (draft wording for Ben to rewrite) and the compass as text.
-function readerCopy(b, compass, hasPdf) {
+function readerCopy(b, compass, hasPdf, link) {
   const first = String(b.name || "").trim().split(/\s+/)[0];
   let h = `<div style="font-family:Georgia,serif;font-size:17px;line-height:1.55;color:#1a1816;max-width:620px">`;
   h += `<p>${first ? esc(first) + "," : "Hi,"}</p>`;
   h += `<p>Here is your compass.${hasPdf ? " The PDF is attached." : ""} It is a first draft, the start of the work, not the end of it.</p>`;
   h += `<p>Print it. Put it somewhere you will see it. Live with it for a few weeks. When a line feels off, that is the compass working. Change it.</p>`;
+  if (link) h += linkLine(link, false);
   h += b.consent_reply ? `<p>I read every one. I will write back.</p>` : `<p>Thank you for sending it. I read every one.</p>`;
   h += `<p>Ben</p><hr style="border:0;border-top:1px solid #cfc3b3;margin:28px 0">`;
   h += compassHtml(compass);
