@@ -766,6 +766,10 @@ function mock(task, d) {
 
 if (PREVIEW) { const b = $("#banner"); b.hidden = false; b.textContent = "Preview mode. The guide’s replies here are placeholders, not real reads of your answers."; }
 const hashToken = (location.hash.match(/[#&]k=([A-Za-z0-9_-]{32})/) || [])[1];
-if (hashToken) { K.token = hashToken; keep(); } else render();
+if (hashToken) {
+  // A reader's own page: keep it out of search engines.
+  const m = document.createElement("meta"); m.name = "robots"; m.content = "noindex, nofollow"; document.head.appendChild(m);
+  K.token = hashToken; keep();
+} else render();
 window.addEventListener("hashchange", () => location.reload());
 })();
